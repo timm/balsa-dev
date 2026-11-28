@@ -312,7 +312,7 @@ def main():
     HEADS.append((vx, "VALUE",
                   "cost of the step up\nfrom the row above;\n"
                   "smaller is better",
-                  (X4 - 24) / (X4 + 1.5), "left"))
+                  (X4 - 30) / (X4 + 1.5), "left"))
     # the two annotations the argument rests on, in the space under the
     # key: what we suggest, and what the alternative costs
     _ann = dict(fontsize=FS["mono"] - 1, family="monospace",
