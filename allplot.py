@@ -231,7 +231,7 @@ def main():
     # over the curves
     # heading on top, its gloss hanging underneath it: a two-line gloss
     # anchored at the bottom grows UP into the heading
-    HEADS = [(bx, "COST", "(secs)", .5)]
+    HEADS = [(bx, "COST", "(secs)", .5, "center")]
     bx.set_yticks([]); bx.set_facecolor("#fcfcfa")
     bx.set_xlim(-.55, len(bt) - .45)
     for s_ in ("top", "right", "left"): bx.spines[s_].set_visible(False)
@@ -312,7 +312,7 @@ def main():
     HEADS.append((vx, "VALUE",
                   "cost of the step up\nfrom the row above;\n"
                   "smaller is better",
-                  X4 / (X4 + 1.5)))
+                  (X4 - 24) / (X4 + 1.5), "left"))
     # the two annotations the argument rests on, in the space under the
     # key: what we suggest, and what the alternative costs
     _ann = dict(fontsize=FS["mono"] - 1, family="monospace",
@@ -378,15 +378,16 @@ def main():
                    "(err, smaller numbers are better)")}.get(
                mode, ("OPTIMIZATION BENEFIT",
                       "(win, larger numbers are better)"))
-    HEADS.insert(1, (ax, BEN[0], BEN[1], .5))
-    _top = max(a.get_position().y1 for a, _, _, _ in HEADS)
-    for _a, _head, _gloss, _at in HEADS:
+    HEADS.insert(1, (ax, BEN[0], BEN[1], .5, "center"))
+    _top = max(a.get_position().y1 for a, _, _, _, _ in HEADS)
+    for _a, _head, _gloss, _at, _ha in HEADS:
         _p = _a.get_position()
         _x = _p.x0 + _at * _p.width
-        fig.text(_x, _top + .105, _head, ha="center", va="bottom",
+        fig.text(_x, _top + .105, _head, ha=_ha, va="bottom",
                  weight="bold", fontsize=FS["lab"] - 3)
         if _gloss:
-            fig.text(_x, _top + .085, _gloss, ha="center", va="top",
+            fig.text(_x, _top + .085, _gloss, ha=_ha, va="top",
+                     multialignment=_ha,
                      fontsize=FS["lab"] - 6)
 
     _vh = vx.get_position().height * fig.get_figheight()
