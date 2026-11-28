@@ -166,7 +166,7 @@ def main():
     # bunched at the top, so they say what they say in half the room;
     # 2c's cross constantly and need all of it.  The three still sum to
     # what one height times three would have been.
-    HGT = {"cls": 2.7, "reg": 2.7, "act": 5.0}.get(mode, 3.5)
+    HGT = {"cls": 2.7, "reg": 2.7, "act": 3.35}.get(mode, 3.5)
     fig = plt.figure(figsize=(14.3, HGT))
     gs = fig.add_gridspec(1, 5, wspace=0,
                           width_ratios=[.55 * len(ORDER), 3.1, 20, 0.5, 10.5])
@@ -198,6 +198,8 @@ def main():
     ax.set_xlim(-1, len(sets))
     ax.set_xticks([])
     miss = sum(1 for s in sets if mu[(s, SORT)] != mu[(s, SORT)])
+    ax.text(.5, 1.30, "BENEFIT", transform=ax.transAxes, ha="center",
+            va="bottom", weight="bold", clip_on=False, fontsize=FS["lab"] - 3)
     ax.set_xlabel(f"{len(sets)} data sets, ordered by {SORT}'s mean"
                   + (f" ({miss} it did not run come last)" if miss else ""),
                   fontsize=FS["lab"])
@@ -227,9 +229,13 @@ def main():
     # titles go INSIDE their panels: as titles they sat above the axes
     # and shortened every panel in the row, leaving a band of background
     # over the curves
-    bx.text(.5, .985, "total secs, log scale\n(all folds, 1 thread)",
+    # heading on top, its gloss hanging underneath it: a two-line gloss
+    # anchored at the bottom grows UP into the heading
+    bx.text(.5, 1.30, "COST", transform=bx.transAxes, ha="center",
+            va="bottom", weight="bold", clip_on=False, fontsize=FS["lab"] - 3)
+    bx.text(.5, 1.27, "total secs, log scale\n(all folds, 1 thread)",
             transform=bx.transAxes, ha="center", va="top",
-            fontsize=FS["lab"] - 5)
+            clip_on=False, fontsize=FS["lab"] - 6)
     bx.set_yticks([]); bx.set_facecolor("#fcfcfa")
     bx.set_xlim(-.55, len(bt) - .45)
     for s_ in ("top", "right", "left"): bx.spines[s_].set_visible(False)
@@ -270,9 +276,9 @@ def main():
     mono2 = dict(family="monospace", fontsize=FS["mono"] - 1)
     hd = dict(family="monospace", fontsize=FS["mono"] - 3, color="#555")
     UNIT = {"cls": "AUC", "reg": "err"}.get(mode, "win")
-    vx.text(X2, len(tv) - .05, "mean", ha="right", va="center", **hd)
-    vx.text(X3 + 5, len(tv) - .05, "sd", ha="center", va="center", **hd)
-    vx.text(X4, len(tv) - .05, f"secs/{UNIT}", ha="right", va="center", **hd)
+    vx.text(X2, len(tv) + .55, "mean", ha="right", va="center", **hd)
+    vx.text(X3 + 5, len(tv) + .55, "sd", ha="center", va="center", **hd)
+    vx.text(X4, len(tv) + .55, f"secs/{UNIT}", ha="right", va="center", **hd)
     # every row priced the same way: its total seconds over the points it
     # gains on the worst treatment here.  Stepping from the row above
     # instead would go negative wherever a cheaper treatment scores
@@ -291,10 +297,11 @@ def main():
         vx.text(X2, y, f"{v:.{DP}f}", ha="right", va="center", **mono2)
         vx.plot([X3, X3 + 10], [y, y], color=col, lw=1.8, ls="--")
         vx.text(X4, y, cell, ha="right", va="center", **mono2)
-    vx.text(.5, .985, f"solid = mean, dashed = sd"
-            f"   ({len(common)} sets)",
+    vx.text(.5, 1.30, "VALUE", transform=vx.transAxes, ha="center",
+            va="bottom", weight="bold", clip_on=False, fontsize=FS["lab"] - 3)
+    vx.text(.5, 1.27, f"solid = mean, dashed = sd\n({len(common)} sets)",
             transform=vx.transAxes, ha="center", va="top",
-            fontsize=FS["lab"] - 5)
+            clip_on=False, fontsize=FS["lab"] - 6)
     vx.set_facecolor("#fcfcfa")
     for s_ in vx.spines.values(): s_.set_visible(False)
 
@@ -308,6 +315,23 @@ def main():
     tick = min(t.get_window_extent(rend).x0 for t in ax.get_yticklabels())
     ax.yaxis.set_label_coords(ax.transAxes.inverted().transform(
         (max(bars + 8 + w / 2, tick + 7 - w / 2), 0))[0], .5)
+    fig.canvas.draw()
+    # Row spacing from the axes' REAL height, not the figure's: the
+    # column headings take a slice off the top, so a span computed from
+    # figure inches packed the rows tighter than intended and they
+    # collided.  0.23in per row, measured after the layout settles.
+    # ... but never smaller than the rows themselves: a short panel once
+    # produced a span under len(tv), which put the lower rows outside the
+    # axis.  Text is not clipped by default and lines are, so the names
+    # stayed and their swatches vanished -- a confusing way to fail.
+    _vh = vx.get_position().height * fig.get_figheight()
+    vx.set_ylim(TOP - max(_vh / 0.23, len(tv) + 2.4), TOP)
+    for a0, a1 in ((bx, ax), (ax, vx)):
+        x = (a0.get_position().x1 + a1.get_position().x0) / 2
+        y0 = min(a0.get_position().y0, a1.get_position().y0)
+        y1 = max(a0.get_position().y1, a1.get_position().y1)
+        fig.add_artist(plt.Line2D([x, x], [y0, y1 + .40], color="#c9ccd1",
+                                  lw=.9, clip_on=False))
     plt.savefig(out, dpi=200, bbox_inches="tight", pad_inches=.02)
     plt.savefig(out.rsplit(".", 1)[0] + ".pdf",
                 bbox_inches="tight", pad_inches=.02)
