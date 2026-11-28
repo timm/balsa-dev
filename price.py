@@ -88,8 +88,9 @@ def main():
 \begin{table}[t]
 \caption{What performance costs. Within each study the treatments are
 sorted by score, worst first, and the last column prices each one the
-same way: its total run time divided by the points it gains on the worst
-treatment in that study. {\em Is five AUC points worth a thousand times
+same way: the extra run time it costs over the worst treatment in that
+study, divided by the extra points it buys. Both terms are differences,
+so the column is $\Delta$secs$/\Delta$score. {\em Is five AUC points worth a thousand times
 the CPU?} is a matter of taste until someone quotes a price; this quotes
 it. {\em Mean score} is over all that study's data sets, each itself a
 mean over its ten 5x2 folds, and all three are on the same 0--100 scale
@@ -104,15 +105,19 @@ Figure~\ref{fig:loc}.}
 \setlength{\tabcolsep}{5pt}
 \begin{tabular}{lrrr}
 \toprule
-treatment & mean score & secs & secs per point \\
+treatment & mean score & secs & $\Delta$secs$/\Delta$score \\
 \midrule""")
     for name, unit, rows in (cls(), reg(), act()):
         rows = sorted(rows, key=lambda r: r[1])          # worst score first
-        base = rows[0][1]
+        base, bsec = rows[0][1], rows[0][2]
         print(f"\\multicolumn{{4}}{{l}}{{\\em {name}}} \\\\")
         for n, sc, c in rows:
-            d = sc - base
-            cell = "---" if d <= 0 else ("$<1$" if c / d < 1 else f"{c/d:,.0f}")
+            d, dc = sc - base, c - bsec
+            # dc < 0 means this treatment is cheaper AND better than
+            # the baseline: it buys its points at negative cost, which
+            # "<1" would hide
+            cell = ("---" if d <= 0 else "{\\em free}" if dc <= 0 else
+                    "$<1$" if dc / d < 1 else f"{dc/d:,.0f}")
             print(f"\\quad {n} & {sc:.1f} & {c:,.0f} & {cell} \\\\")
         if name != "optimization": print(r"\cmidrule{1-4}")
     print(r"""\bottomrule
