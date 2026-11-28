@@ -277,25 +277,27 @@ def main():
     vx.text(X4, len(tv) + .55, f"$\\Delta$secs/$\\Delta${UNIT}",
             ha="right", va="center", **hd)
     # every row priced the same way: its total seconds over the points it
-    # Both terms are deltas against the baseline treatment: the extra
-    # seconds this one costs, over the extra points it buys.  Dividing
-    # TOTAL seconds by a GAIN would be two different things over one
-    # another, and the heading promises a delta over a delta.
+    # Each row is priced against the row ABOVE it: the extra seconds it
+    # costs over the best cheaper alternative, divided by the extra
+    # points that buys.  Pricing everything against the worst treatment
+    # instead would measure TabICL against a single tree this paper
+    # itself calls crippled -- flattering arithmetic, but a baseline a
+    # reviewer is right to distrust.  Nobody chooses between the best
+    # method and the worst one; they choose against the best cheap one.
     #
-    # Pricing the step from the row above instead would go negative
-    # wherever a cheaper treatment scores better, which happens here,
-    # and a negative price reads as a mistake.
-    base, bsec = tv[0][1], tv[0][3]
+    # A step can go negative, when a row is better AND cheaper than the
+    # one above it.  Those read "free", which is the stronger fact.
+    prev = None
     for k, (n, v, sv, c) in enumerate(tv):
         y = len(tv) - 1 - k
-        d = (base - v if mode == "reg" else v - base) * PT
-        # the worst treatment is what the others are priced against,
-        # so it has no price of its own
-        dc = c - bsec
-        # dc < 0: cheaper AND better than the baseline, so its points
-        # come at negative cost.  "<1" would hide that.
-        cell = ("baseline" if d <= 0 else "free" if dc <= 0 else
-                "<1" if dc / d < 1 else f"{dc/d:,.0f}")
+        if prev is None:
+            cell = "baseline"
+        else:
+            d = (prev[0] - v if mode == "reg" else v - prev[0]) * PT
+            dc = c - prev[1]
+            cell = ("--" if d <= 0 else "free" if dc <= 0 else
+                    "<1" if dc / d < 1 else f"{dc/d:,.0f}")
+        prev = (v, c)
         col, mk = INK[n]
         vx.text(NW, y, n, ha="right", va="center", color=col, **mono2)
         vx.plot([X1, X1 + 10], [y, y], color=col, lw=2.0)
