@@ -162,7 +162,12 @@ def main():
     sets = sorted(F, key=key)
     xs = np.arange(len(sets))
 
-    fig = plt.figure(figsize=(14.3, 3.5))
+    # Panel heights differ on purpose.  2a's curves are smooth and
+    # bunched at the top, so they say what they say in half the room;
+    # 2c's cross constantly and need all of it.  The three still sum to
+    # what one height times three would have been.
+    HGT = {"cls": 2.0, "reg": 2.7, "act": 5.8}.get(mode, 3.5)
+    fig = plt.figure(figsize=(14.3, HGT))
     gs = fig.add_gridspec(1, 5, wspace=0,
                           width_ratios=[.55 * len(ORDER), 3.1, 20, 0.5, 10.5])
     bx, ax = fig.add_subplot(gs[0]), fig.add_subplot(gs[2])
@@ -202,9 +207,13 @@ def main():
     bx.bar(range(len(bt)), [b[0] for b in bt], color=[b[2] for b in bt],
            width=.84)
     bx.set_yscale("log")
-    # rotated labels need headroom above the tallest bar, and this is
-    # a log axis, so the room has to be bought in decades
-    bx.set_ylim(min(b[0] for b in bt) / 3, max(b[0] for b in bt) * 260)
+    # Rotated labels need headroom above the tallest bar, and this is a
+    # log axis, so the room is bought in decades -- and a short panel
+    # needs MORE of them, since the text is fixed in points while the
+    # axis shrinks.  8.45 decade-inches reproduces the old 260x at the
+    # old 3.5in height.
+    bx.set_ylim(min(b[0] for b in bt) / 3,
+                max(b[0] for b in bt) * 10 ** (14.0 / HGT))
     for i, b in enumerate(bt):
         bx.text(i, b[0] * 1.35, f"{b[0]:,.0f}s" if b[0] >= 100
                 else f"{b[0]:.1f}s", ha="center", va="bottom",
