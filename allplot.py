@@ -185,7 +185,7 @@ def main():
         ax.set_yticks(range(10, 100, 20), minor=True)
         # 2b's label already defines err, so 2c's should define win
         ax.set_ylabel("AUC" if mode == "cls" else
-                      r"win = 100($\mu$-y)/($\mu$-min)",
+                      r"win = 100($\mu$-y) / ($\mu$-min)",
                       fontsize=FS["lab"])
     else:
         ax.set_ylim(1.45, 0)                  # inverted: up is still better
