@@ -205,21 +205,19 @@ def main():
                   fontsize=FS["lab"])
     for s_ in ("top", "right"): ax.spines[s_].set_visible(False)
 
+    _barlab = []
     bt = sorted((secs[a], a, INK[a][0]) for a in ORDER if secs.get(a))
     bx.bar(range(len(bt)), [b[0] for b in bt], color=[b[2] for b in bt],
            width=.84)
     bx.set_yscale("log")
-    # Rotated labels need headroom above the tallest bar, and this is a
-    # log axis, so the room is bought in decades -- and a short panel
-    # needs MORE of them, since the text is fixed in points while the
-    # axis shrinks.  8.45 decade-inches reproduces the old 260x at the
-    # old 3.5in height.
-    bx.set_ylim(min(b[0] for b in bt) / 3,
-                max(b[0] for b in bt) * 10 ** (16.5 / HGT))
+    # A modest start; the exact headroom is measured below, once the
+    # labels have been laid out.  Guessing it in decades left the bars a
+    # sliver of their panel.
+    bx.set_ylim(min(b[0] for b in bt) / 3, max(b[0] for b in bt) * 4)
     for i, b in enumerate(bt):
-        bx.text(i, b[0] * 2.6, f"{b[0]:,.0f}s" if b[0] >= 100
+        _barlab.append(bx.text(i, b[0] * 1.9, f"{b[0]:,.0f}s" if b[0] >= 100
                 else f"{b[0]:.1f}s", ha="center", va="bottom",
-                rotation=90, weight="bold", fontsize=FS["bar"] - 6)
+                rotation=90, weight="bold", fontsize=FS["bar"] - 6))
     bx.set_xticks(range(len(bt)))
     # stood up: four or five names side by side in a panel this narrow
     # would collide, and they are long now that each one names both the
@@ -318,6 +316,16 @@ def main():
     # produced a span under len(tv), which put the lower rows outside the
     # axis.  Text is not clipped by default and lines are, so the names
     # stayed and their swatches vanished -- a confusing way to fail.
+    # Bars: grow them until their labels just fit.  The labels are
+    # rotated and fixed in points, so the room they need cannot be known
+    # before the layout; measure it and stretch the log range by exactly
+    # that fraction.
+    _f = max(bx.transAxes.inverted().transform(
+             (0, t.get_window_extent(rend).y1))[1] for t in _barlab)
+    if _f > .98:
+        _lo, _hi = bx.get_ylim()
+        bx.set_ylim(_lo, _lo * (_hi / _lo) ** (_f / .98))
+
     # headings in FIGURE coordinates, on one baseline: as axes-relative
     # text they sat at three different heights and each reserved space
     # above its own plot
