@@ -320,10 +320,13 @@ def main():
     # headings in FIGURE coordinates, on one baseline: as axes-relative
     # text they sat at three different heights and each reserved space
     # above its own plot
-    BEN = {"cls": "(AUC, larger numbers are better)",
-           "reg": "(err, smaller numbers are better)"}.get(
-               mode, "(win, larger numbers are better)")
-    HEADS.insert(1, (ax, "BENEFIT", BEN))
+    BEN = {"cls": ("CLASSIFICATION BENEFIT",
+                   "(AUC, larger numbers are better)"),
+           "reg": ("REGRESSION BENEFIT",
+                   "(err, smaller numbers are better)")}.get(
+               mode, ("OPTIMIZATION BENEFIT",
+                      "(win, larger numbers are better)"))
+    HEADS.insert(1, (ax, BEN[0], BEN[1]))
     _top = max(a.get_position().y1 for a, _, _ in HEADS)
     for _a, _head, _gloss in HEADS:
         _p = _a.get_position()
