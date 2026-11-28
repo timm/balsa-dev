@@ -231,7 +231,7 @@ def main():
     # over the curves
     # heading on top, its gloss hanging underneath it: a two-line gloss
     # anchored at the bottom grows UP into the heading
-    HEADS = [(bx, "COST", "(secs)")]
+    HEADS = [(bx, "COST", "(secs)", .5)]
     bx.set_yticks([]); bx.set_facecolor("#fcfcfa")
     bx.set_xlim(-.55, len(bt) - .45)
     for s_ in ("top", "right", "left"): bx.spines[s_].set_visible(False)
@@ -306,8 +306,9 @@ def main():
         vx.plot([X3, X3 + 10], [y, y], color=col, lw=1.8, ls="--")
         vx.text(X4, y, cell, ha="right", va="center", **mono2)
     HEADS.append((vx, "VALUE",
-                  "(additional cost) / (added benefit),\n"
-                  "smaller numbers are better"))
+                  "cost of the step up\nfrom the row above;\n"
+                  "smaller is better",
+                  X4 / (X4 + 1.5)))
     vx.set_facecolor("#fcfcfa")
     for s_ in vx.spines.values(): s_.set_visible(False)
 
@@ -359,15 +360,16 @@ def main():
                    "(err, smaller numbers are better)")}.get(
                mode, ("OPTIMIZATION BENEFIT",
                       "(win, larger numbers are better)"))
-    HEADS.insert(1, (ax, BEN[0], BEN[1]))
-    _top = max(a.get_position().y1 for a, _, _ in HEADS)
-    for _a, _head, _gloss in HEADS:
+    HEADS.insert(1, (ax, BEN[0], BEN[1], .5))
+    _top = max(a.get_position().y1 for a, _, _, _ in HEADS)
+    for _a, _head, _gloss, _at in HEADS:
         _p = _a.get_position()
-        fig.text((_p.x0 + _p.x1) / 2, _top + .105, _head, ha="center",
-                 va="bottom", weight="bold", fontsize=FS["lab"] - 3)
+        _x = _p.x0 + _at * _p.width
+        fig.text(_x, _top + .105, _head, ha="center", va="bottom",
+                 weight="bold", fontsize=FS["lab"] - 3)
         if _gloss:
-            fig.text((_p.x0 + _p.x1) / 2, _top + .085, _gloss, ha="center",
-                     va="top", fontsize=FS["lab"] - 6)
+            fig.text(_x, _top + .085, _gloss, ha="center", va="top",
+                     fontsize=FS["lab"] - 6)
 
     _vh = vx.get_position().height * fig.get_figheight()
     vx.set_ylim(TOP - max(_vh / 0.23, len(tv) + 2.4), TOP)
