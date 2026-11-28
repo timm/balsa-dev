@@ -305,7 +305,6 @@ def main():
         vx.text(X2, y, f"{v:.{DP}f}", ha="right", va="center", **mono2)
         vx.plot([X3, X3 + 10], [y, y], color=col, lw=1.8, ls="--")
         vx.text(X4, y, cell, ha="right", va="center", **mono2)
-        if n == SORT: _rec = y                 # this paper's pick
         if n.endswith("TabICL"): _pricey = (y, cell)
     HEADS.append((vx, "VALUE",
                   "cost of the step up\nfrom the row above;\n"
@@ -315,15 +314,12 @@ def main():
     # key: what we suggest, and what the alternative costs
     _ann = dict(fontsize=FS["mono"] - 1, family="monospace",
                 annotation_clip=False)
-    vx.annotate("recommended", xy=(NW + 4, _rec - .18), xytext=(NW * .40, -1.5),
-                ha="center", va="center", color="#1a7a3c", **_ann,
-                arrowprops=dict(arrowstyle="->", color="#1a7a3c", lw=1.1,
-                                connectionstyle="arc3,rad=-.25"))
-    vx.annotate("excessive?", xy=(X4 - 2, _pricey[0] - .34),
-                xytext=(X4 - 10, -1.45), ha="center", va="center",
+    vx.annotate("excessive?", xy=(X4 - 3, _pricey[0] - .42),
+                xytext=(X4, -4.2), ha="right", va="center",
                 color="#b03020", **_ann,
-                arrowprops=dict(arrowstyle="->", color="#b03020", lw=1.1,
-                                connectionstyle="arc3,rad=.25"))
+                arrowprops=dict(arrowstyle="->", color="#b03020",
+                                lw=1.1, shrinkA=7, shrinkB=5,
+                                connectionstyle="arc3,rad=.32"))
     vx.set_facecolor("#fcfcfa")
     for s_ in vx.spines.values(): s_.set_visible(False)
 
