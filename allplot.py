@@ -166,7 +166,7 @@ def main():
     # bunched at the top, so they say what they say in half the room;
     # 2c's cross constantly and need all of it.  The three still sum to
     # what one height times three would have been.
-    HGT = {"cls": 2.7, "reg": 2.7, "act": 3.35}.get(mode, 3.5)
+    HGT = {"cls": 2.45, "reg": 2.45, "act": 3.05}.get(mode, 3.5)
     fig = plt.figure(figsize=(14.3, HGT))
     gs = fig.add_gridspec(1, 5, wspace=0,
                           width_ratios=[.55 * len(ORDER), 3.1, 20, 0.5, 10.5])
@@ -198,9 +198,9 @@ def main():
     ax.set_xlim(-1, len(sets))
     ax.set_xticks([])
     miss = sum(1 for s in sets if mu[(s, SORT)] != mu[(s, SORT)])
-    ax.text(.5, 1.30, "BENEFIT", transform=ax.transAxes, ha="center",
-            va="bottom", weight="bold", clip_on=False, fontsize=FS["lab"] - 3)
-    ax.set_xlabel(f"{len(sets)} data sets, ordered by {SORT}'s mean"
+    TASK = {"cls": "classification", "reg": "regression"}.get(mode,
+                                                              "optimization")
+    ax.set_xlabel(f"{len(sets)} {TASK} data sets, ordered by {SORT}'s mean"
                   + (f" ({miss} it did not run come last)" if miss else ""),
                   fontsize=FS["lab"])
     for s_ in ("top", "right"): ax.spines[s_].set_visible(False)
@@ -231,11 +231,7 @@ def main():
     # over the curves
     # heading on top, its gloss hanging underneath it: a two-line gloss
     # anchored at the bottom grows UP into the heading
-    bx.text(.5, 1.30, "COST", transform=bx.transAxes, ha="center",
-            va="bottom", weight="bold", clip_on=False, fontsize=FS["lab"] - 3)
-    bx.text(.5, 1.27, "total secs, log scale\n(all folds, 1 thread)",
-            transform=bx.transAxes, ha="center", va="top",
-            clip_on=False, fontsize=FS["lab"] - 6)
+    HEADS = [(bx, "COST", "total secs, log scale\n(all folds, 1 thread)")]
     bx.set_yticks([]); bx.set_facecolor("#fcfcfa")
     bx.set_xlim(-.55, len(bt) - .45)
     for s_ in ("top", "right", "left"): bx.spines[s_].set_visible(False)
@@ -297,11 +293,10 @@ def main():
         vx.text(X2, y, f"{v:.{DP}f}", ha="right", va="center", **mono2)
         vx.plot([X3, X3 + 10], [y, y], color=col, lw=1.8, ls="--")
         vx.text(X4, y, cell, ha="right", va="center", **mono2)
-    vx.text(.5, 1.30, "VALUE", transform=vx.transAxes, ha="center",
-            va="bottom", weight="bold", clip_on=False, fontsize=FS["lab"] - 3)
-    vx.text(.5, 1.27, f"solid = mean, dashed = sd\n({len(common)} sets)",
-            transform=vx.transAxes, ha="center", va="top",
-            clip_on=False, fontsize=FS["lab"] - 6)
+    GLOSS = {"cls": "extra time required per increased AUC",
+             "reg": "extra time required per decreased err"}.get(
+                 mode, "extra time required per increased win")
+    HEADS.append((vx, "VALUE", f"{GLOSS}\n({len(common)} sets)"))
     vx.set_facecolor("#fcfcfa")
     for s_ in vx.spines.values(): s_.set_visible(False)
 
@@ -324,13 +319,28 @@ def main():
     # produced a span under len(tv), which put the lower rows outside the
     # axis.  Text is not clipped by default and lines are, so the names
     # stayed and their swatches vanished -- a confusing way to fail.
+    # headings in FIGURE coordinates, on one baseline: as axes-relative
+    # text they sat at three different heights and each reserved space
+    # above its own plot
+    HEADS.insert(1, (ax, "BENEFIT", None))
+    _top = max(a.get_position().y1 for a, _, _ in HEADS)
+    for _a, _head, _gloss in HEADS:
+        _p = _a.get_position()
+        fig.text((_p.x0 + _p.x1) / 2, _top + .105, _head, ha="center",
+                 va="bottom", weight="bold", fontsize=FS["lab"] - 3)
+        if _gloss:
+            fig.text((_p.x0 + _p.x1) / 2, _top + .085, _gloss, ha="center",
+                     va="top", fontsize=FS["lab"] - 6)
+
     _vh = vx.get_position().height * fig.get_figheight()
     vx.set_ylim(TOP - max(_vh / 0.23, len(tv) + 2.4), TOP)
     for a0, a1 in ((bx, ax), (ax, vx)):
-        x = (a0.get_position().x1 + a1.get_position().x0) / 2
+        f = .22 if a0 is bx else .5      # the y label lives in gap 1
+        x0, x1 = a0.get_position().x1, a1.get_position().x0
+        x = x0 + f * (x1 - x0)
         y0 = min(a0.get_position().y0, a1.get_position().y0)
         y1 = max(a0.get_position().y1, a1.get_position().y1)
-        fig.add_artist(plt.Line2D([x, x], [y0, y1 + .40], color="#c9ccd1",
+        fig.add_artist(plt.Line2D([x, x], [y0, _top + .30], color="#c9ccd1",
                                   lw=.9, clip_on=False))
     plt.savefig(out, dpi=200, bbox_inches="tight", pad_inches=.02)
     plt.savefig(out.rsplit(".", 1)[0] + ".pdf",
