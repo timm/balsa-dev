@@ -338,6 +338,16 @@ def main():
         _lo, _hi = bx.get_ylim()
         bx.set_ylim(_lo, _lo * (_hi / _lo) ** (_f / .98))
 
+    # The curve panel shares a gridspec row with the runtime bars, whose
+    # rotated names hang well below their axes -- so the whole row was
+    # shrunk to clear text that belongs to a different panel.  Drop the
+    # curves' floor to just above their OWN x label instead.  The three
+    # panels no longer share a baseline, which is a cost worth paying.
+    _p, _lab = ax.get_position(), ax.xaxis.label.get_window_extent(rend)
+    _floor = fig.transFigure.inverted().transform((0, _lab.y0))[1] - .012
+    if _floor < _p.y0:
+        ax.set_position([_p.x0, _floor, _p.width, _p.y1 - _floor])
+
     # headings in FIGURE coordinates, on one baseline: as axes-relative
     # text they sat at three different heights and each reserved space
     # above its own plot
