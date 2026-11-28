@@ -260,11 +260,11 @@ def main():
     NW = 3.3 * max(len(n) for n, *_ in tv)
     X1, X2 = NW + 9, NW + 40          # solid swatch, and the mean
     X3, X4 = NW + 46, NW + 100         # dashed swatch, and secs/unit
-    # one row spacing for all three panels.  A padding fixed in axis
-    # units gave each panel a different span, so four rows sat further
-    # apart than six in the same height of paper.  Fix the SPAN instead
-    # and hang the rows from the top of it.
-    SPAN, TOP = 9.05, len(tv) + 2.05
+    # One row spacing for all three panels, in INCHES.  A fixed span in
+    # axis units was right while every panel was the same height; now
+    # they are not, and a tall panel stretched its rows apart.  Scaling
+    # the span with the height keeps the gap constant on paper.
+    SPAN, TOP = 9.05 * HGT / 3.5, len(tv) + 2.05
     vx.set_xlim(0, X4 + 1.5); vx.set_ylim(TOP - SPAN, TOP)
     vx.set_xticks([]); vx.set_yticks([])
     mono2 = dict(family="monospace", fontsize=FS["mono"] - 1)
