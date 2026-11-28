@@ -304,7 +304,10 @@ def main():
         vx.plot(X1 + 5, y, mk, color=col, ms=5)
         vx.text(X2, y, f"{v:.{DP}f}", ha="right", va="center", **mono2)
         vx.plot([X3, X3 + 10], [y, y], color=col, lw=1.8, ls="--")
-        vx.text(X4, y, cell, ha="right", va="center", **mono2)
+        _c = vx.text(X4, y, cell, ha="right", va="center", **mono2)
+        if n.endswith("TabICL"):            # the one being pointed at
+            _c.set_bbox(dict(boxstyle="round,pad=.28", fc="none",
+                             ec="#b03020", lw=1.0))
         if n.endswith("TabICL"): _pricey = (y, cell)
     HEADS.append((vx, "VALUE",
                   "cost of the step up\nfrom the row above;\n"
@@ -314,11 +317,15 @@ def main():
     # key: what we suggest, and what the alternative costs
     _ann = dict(fontsize=FS["mono"] - 1, family="monospace",
                 annotation_clip=False)
-    vx.annotate("excessive?", xy=(X4 - 3, _pricey[0] - .42),
+    vx.annotate("excessive?", xy=(X4 - 3, _pricey[0] - .52),
                 xytext=(X4, -4.2), ha="right", va="center",
-                color="#b03020", **_ann,
+                color="white", weight="bold",
+                family="monospace", fontsize=FS["mono"] + 1,
+                annotation_clip=False,
+                bbox=dict(boxstyle="round,pad=.34", fc="#b03020",
+                          ec="none"),
                 arrowprops=dict(arrowstyle="->", color="#b03020",
-                                lw=1.1, shrinkA=7, shrinkB=5,
+                                lw=1.3, shrinkA=9, shrinkB=6,
                                 connectionstyle="arc3,rad=.32"))
     vx.set_facecolor("#fcfcfa")
     for s_ in vx.spines.values(): s_.set_visible(False)
