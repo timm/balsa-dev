@@ -215,9 +215,9 @@ def main():
     # axis shrinks.  8.45 decade-inches reproduces the old 260x at the
     # old 3.5in height.
     bx.set_ylim(min(b[0] for b in bt) / 3,
-                max(b[0] for b in bt) * 10 ** (14.0 / HGT))
+                max(b[0] for b in bt) * 10 ** (16.5 / HGT))
     for i, b in enumerate(bt):
-        bx.text(i, b[0] * 1.35, f"{b[0]:,.0f}s" if b[0] >= 100
+        bx.text(i, b[0] * 2.6, f"{b[0]:,.0f}s" if b[0] >= 100
                 else f"{b[0]:.1f}s", ha="center", va="bottom",
                 rotation=90, weight="bold", fontsize=FS["bar"] - 6)
     bx.set_xticks(range(len(bt)))
