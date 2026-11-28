@@ -317,7 +317,7 @@ def main():
     # key: what we suggest, and what the alternative costs
     _ann = dict(fontsize=FS["mono"] - 1, family="monospace",
                 annotation_clip=False)
-    vx.annotate("excessive?", xy=(X4 - 3, _pricey[0] - .52),
+    vx.annotate("excessive ?", xy=(X4 - 3, _pricey[0] - .52),
                 xytext=(X4, -4.2), ha="right", va="center",
                 color="white", weight="bold",
                 family="monospace", fontsize=FS["mono"] + 1,
