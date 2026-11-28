@@ -347,14 +347,6 @@ def main():
 
     _vh = vx.get_position().height * fig.get_figheight()
     vx.set_ylim(TOP - max(_vh / 0.23, len(tv) + 2.4), TOP)
-    for a0, a1 in ((bx, ax), (ax, vx)):
-        f = .22 if a0 is bx else .5      # the y label lives in gap 1
-        x0, x1 = a0.get_position().x1, a1.get_position().x0
-        x = x0 + f * (x1 - x0)
-        y0 = min(a0.get_position().y0, a1.get_position().y0)
-        y1 = max(a0.get_position().y1, a1.get_position().y1)
-        fig.add_artist(plt.Line2D([x, x], [y0, _top + .30], color="#c9ccd1",
-                                  lw=.9, clip_on=False))
     plt.savefig(out, dpi=200, bbox_inches="tight", pad_inches=.02)
     plt.savefig(out.rsplit(".", 1)[0] + ".pdf",
                 bbox_inches="tight", pad_inches=.02)
