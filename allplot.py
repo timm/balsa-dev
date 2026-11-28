@@ -183,7 +183,9 @@ def main():
     if mode in ("cls", "act", "abl"):
         ax.set_ylim(0, 100); ax.set_yticks(range(0, 101, 20))
         ax.set_yticks(range(10, 100, 20), minor=True)
-        ax.set_ylabel("AUC" if mode == "cls" else "win",
+        # 2b's label already defines err, so 2c's should define win
+        ax.set_ylabel("AUC" if mode == "cls" else
+                      r"win = 100($\mu$-y)/($\mu$-min)",
                       fontsize=FS["lab"])
     else:
         ax.set_ylim(1.45, 0)                  # inverted: up is still better
