@@ -166,7 +166,7 @@ def main():
     # bunched at the top, so they say what they say in half the room;
     # 2c's cross constantly and need all of it.  The three still sum to
     # what one height times three would have been.
-    HGT = {"cls": 2.45, "reg": 2.45, "act": 3.05}.get(mode, 3.5)
+    HGT = {"cls": 3.3, "reg": 3.3, "act": 3.05}.get(mode, 3.5)
     fig = plt.figure(figsize=(14.3, HGT))
     gs = fig.add_gridspec(1, 5, wspace=0,
                           width_ratios=[.55 * len(ORDER), 3.1, 20, 0.5, 10.5])
