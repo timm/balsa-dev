@@ -166,7 +166,7 @@ def main():
     # bunched at the top, so they say what they say in half the room;
     # 2c's cross constantly and need all of it.  The three still sum to
     # what one height times three would have been.
-    HGT = {"cls": 2.0, "reg": 2.7, "act": 5.8}.get(mode, 3.5)
+    HGT = {"cls": 2.7, "reg": 2.7, "act": 5.0}.get(mode, 3.5)
     fig = plt.figure(figsize=(14.3, HGT))
     gs = fig.add_gridspec(1, 5, wspace=0,
                           width_ratios=[.55 * len(ORDER), 3.1, 20, 0.5, 10.5])
@@ -218,11 +218,12 @@ def main():
         bx.text(i, b[0] * 1.35, f"{b[0]:,.0f}s" if b[0] >= 100
                 else f"{b[0]:.1f}s", ha="center", va="bottom",
                 rotation=90, weight="bold", fontsize=FS["bar"] - 6)
-    # No names under the bars.  Rotated, they hung below the axes and
-    # every panel in the row shrank to make room -- the curves paid
-    # for a second copy of a list the key already gives, in the same
-    # colours.
-    bx.set_xticks([])
+    bx.set_xticks(range(len(bt)))
+    # stood up: four or five names side by side in a panel this narrow
+    # would collide, and they are long now that each one names both the
+    # row choice and the ranker
+    bx.set_xticklabels([b[1] for b in bt], rotation=90, ha="center",
+                       va="top", fontsize=FS["bar"] - 7)
     # titles go INSIDE their panels: as titles they sat above the axes
     # and shortened every panel in the row, leaving a band of background
     # over the curves
