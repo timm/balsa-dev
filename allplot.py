@@ -231,7 +231,7 @@ def main():
     # over the curves
     # heading on top, its gloss hanging underneath it: a two-line gloss
     # anchored at the bottom grows UP into the heading
-    HEADS = [(bx, "COST", "total secs, log scale\n(all folds, 1 thread)")]
+    HEADS = [(bx, "COST", "(secs)")]
     bx.set_yticks([]); bx.set_facecolor("#fcfcfa")
     bx.set_xlim(-.55, len(bt) - .45)
     for s_ in ("top", "right", "left"): bx.spines[s_].set_visible(False)
@@ -293,10 +293,8 @@ def main():
         vx.text(X2, y, f"{v:.{DP}f}", ha="right", va="center", **mono2)
         vx.plot([X3, X3 + 10], [y, y], color=col, lw=1.8, ls="--")
         vx.text(X4, y, cell, ha="right", va="center", **mono2)
-    GLOSS = {"cls": "extra time required per increased AUC",
-             "reg": "extra time required per decreased err"}.get(
-                 mode, "extra time required per increased win")
-    HEADS.append((vx, "VALUE", f"{GLOSS}\n({len(common)} sets)"))
+    HEADS.append((vx, "VALUE",
+                  "(cost/benefit, smaller numbers are better)"))
     vx.set_facecolor("#fcfcfa")
     for s_ in vx.spines.values(): s_.set_visible(False)
 
@@ -322,7 +320,10 @@ def main():
     # headings in FIGURE coordinates, on one baseline: as axes-relative
     # text they sat at three different heights and each reserved space
     # above its own plot
-    HEADS.insert(1, (ax, "BENEFIT", None))
+    BEN = {"cls": "(AUC, larger numbers are better)",
+           "reg": "(err, smaller numbers are better)"}.get(
+               mode, "(win, larger numbers are better)")
+    HEADS.insert(1, (ax, "BENEFIT", BEN))
     _top = max(a.get_position().y1 for a, _, _ in HEADS)
     for _a, _head, _gloss in HEADS:
         _p = _a.get_position()
