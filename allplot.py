@@ -294,7 +294,7 @@ def main():
         vx.plot([X3, X3 + 10], [y, y], color=col, lw=1.8, ls="--")
         vx.text(X4, y, cell, ha="right", va="center", **mono2)
     HEADS.append((vx, "VALUE",
-                  "(additional cost)/(added benefit),\n"
+                  "(additional cost) / (added benefit),\n"
                   "smaller numbers are better"))
     vx.set_facecolor("#fcfcfa")
     for s_ in vx.spines.values(): s_.set_visible(False)
