@@ -170,7 +170,7 @@ def main():
     HGT = {"cls": 3.3, "reg": 3.3, "act": 3.3}.get(mode, 3.5)
     fig = plt.figure(figsize=(14.3, HGT))
     gs = fig.add_gridspec(1, 5, wspace=0,
-                          width_ratios=[6.2, 2.6, 18.8, 0.5, 9.0])
+                          width_ratios=[7.2, 2.0, 18.4, 0.5, 9.0])
     bx, ax = fig.add_subplot(gs[0]), fig.add_subplot(gs[2])
     vx = fig.add_subplot(gs[4])
 
@@ -219,7 +219,7 @@ def main():
     bx.set_aspect("equal", adjustable="box")
     bx.set_xlim(0, 1.02); bx.set_ylim(0, 1.02)
     bx.add_patch(plt.Rectangle((0, 0), 1, 1, fc=bigc, ec=bigc))
-    bx.text(.95, .12, f"{bign}\n{big:,.0f}s", ha="right", va="bottom",
+    bx.text(.95, .15, f"{bign}\n{big:,.0f}s", ha="right", va="bottom",
             color="white", weight="bold", fontsize=FS["bar"] - 1,
             linespacing=1.15)                    # bottom-right: the one
     # corner the nested specks never reach
@@ -239,7 +239,7 @@ def main():
                                     relpos=(0, .5)))
         dx += r + .04
     bx.set_xticks([]); bx.set_yticks([])
-    HEADS = [(bx, "COST", "(secs)", .5, "center")]
+    HEADS = [(bx, "COST", "(seconds)", .5, "center")]
     bx.set_facecolor("#fcfcfa")
     for s_ in bx.spines.values(): s_.set_visible(False)
 
@@ -342,7 +342,7 @@ def main():
     # the square at ONE physical size in every figure: aspect="equal"
     # alone let each figure's own layout pick a different side length
     _p = bx.get_position()
-    _w, _h = 2.2 / fig.get_figwidth(), 2.2 / fig.get_figheight()
+    _w, _h = 2.5 / fig.get_figwidth(), 2.5 / fig.get_figheight()
     bx.set_position([_p.x0, _p.y1 - _h, _w, _h])
     # park the y label against its own axis, clear of the runtime bars
     fig.canvas.draw()
