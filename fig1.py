@@ -134,14 +134,15 @@ def panel(x, y, tag, title, big, small, unit="", note=None):
         side, tall = S * r, H * r
         dx = sum(S * (u / bv) ** .5 + .06 for _, u, _ in small[:k])
         o.append(f"    \\filldraw[fill={c},draw=white,line width=.4pt]"
-                 f" ({dx:.3f},0) rectangle ++({side:.3f},{tall:.3f});")
+                 f" ({dx + .12:.3f},.12) rectangle"
+                 f" ++({side:.3f},{tall:.3f});")
         y = H * .62 - .38 * k
         o.append(f"    \\node[anchor=west,text=white,inner sep=1pt,align=left,"
                  f"text width={S - .35:.2f}cm,font=\\scriptsize] (l{tag}{k})"
                  f" at (.62,{y:.2f}) {{{nm}}};")
         o.append(f"    \\draw[->,white,line width=.4pt,shorten >=2.5pt]"
                  f" (l{tag}{k}.west) to[out=180,in=60]"
-                 f" ({dx + side * .6:.3f},{tall * .9:.3f});")
+                 f" ({dx + .12 + side * .6:.3f},{.12 + tall * .9:.3f});")
     if note:
         o.append(f"    \\node[anchor=south west,text=white,inner sep=1pt,"
                  f"font=\\scriptsize\\itshape] at (.1,.08) {{{note}}};")
