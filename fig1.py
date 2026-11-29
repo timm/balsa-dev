@@ -4,9 +4,9 @@
 Three area-proportional panels, side by side and bottom aligned:
 
     (a) lines of code          this code    against LightGBM's C++ core
-    (b) secs, classification   tree(30)    against TabICL
-    (c) secs, regression       tree(30)    against TabICL
-    (d) secs, optimization     tree(30)    against TabICL
+    (b) secs, classification   balsa(30)    against TabICL
+    (c) secs, regression       balsa(30)    against TabICL
+    (d) secs, optimization     balsa(30)    against TabICL
 
 Area, not side, carries the number: side = S*sqrt(value/biggest).  In (b)
 and (c) the two cheap learners land on the same speck -- 34s against 36s,
@@ -160,7 +160,7 @@ def main():
     act = act_secs("runs/active-lua.txt", "runs/active-secs-heavy.txt")
     ab, at = act.get("a.knn", 0), act.get("a.tabicl", 0)
     cb, cl = cls.get("n30", 0), cls.get("lgbm", 0)
-    rb, rl = reg.get("tree(30)", 0), reg.get("lgbm", 0)
+    rb, rl = reg.get("balsa(30)", 0), reg.get("lgbm", 0)
 
     # The counts go in their own file, loaded in the preamble: the
     # abstract quotes them too, and it comes long before this figure.
@@ -219,8 +219,8 @@ def main():
 
     print(f"% learner {learner}  harness {harness}  lgbm {Lgbm}\n"
           f"% optimizer {opt} (acquire + 1nn, out of {loc('active.py')} in active.py)\n"
-          f"% cls: tree(30) {cb:.1f}  lgbm {cl:.1f}  tabicl {ct:,.1f}\n"
-          f"% reg: tree(30) {rb:.1f}  lgbm {rl:.1f}  tabicl {rt:,.1f}",
+          f"% cls: balsa(30) {cb:.1f}  lgbm {cl:.1f}  tabicl {ct:,.1f}\n"
+          f"% reg: balsa(30) {rb:.1f}  lgbm {rl:.1f}  tabicl {rt:,.1f}",
           file=sys.stderr)
 
 

@@ -80,7 +80,7 @@ def main():
 \begin{table}[t]
 \caption{What survives a rising floor. For each study, the per-set
 difference between TabICL and the method this paper recommends ({\tt
-tree(30)}, or {\tt 1nn} for optimization), counted against a {\em
+balsa(30)}, or {\tt 1nn} for optimization), counted against a {\em
 smallest effect size of interest}: TabICL {\em ahead} by more than the
 floor, {\em tied} inside it, or {\em behind} by more than it. The floor
 is given in each study's own units and as a multiple of that study's
@@ -93,8 +93,8 @@ stops leading on most sets. It is just the median difference: half the
 sets lie above it by construction, so one number answers {\em how much
 would a reader have to stop caring about before this method stops
 winning?} Whether three AUC points is worth buying depends on what it
-is set against, and this paper supplies the scale: {\tt tree(30)}
-differs from LightGBM by $0.2$ points, TabICL beats {\tt tree(30)} by
+is set against, and this paper supplies the scale: {\tt balsa(30)}
+differs from LightGBM by $0.2$ points, TabICL beats {\tt balsa(30)} by
 $3.3$, and going from one tree to thirty was worth $10.7$. TabICL's
 edge is thus about a third of what our own ensembling already bought,
 and the optimizer's break-even of one win point is smaller still.

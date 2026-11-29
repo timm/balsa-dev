@@ -65,7 +65,7 @@ def load(f):
 
 def main():
   lines = open(sys.argv[1]).readlines()
-  T = ["tree(1)", "tree(30)", "random", "lgbm"]
+  T = ["balsa(1)", "balsa(30)", "random", "lgbm"]
   folds = {}
   for line in lines[1:]:
     f, a, s, t = line.strip().split("|")
@@ -81,7 +81,7 @@ def main():
     d = {t: [] for t in T}
     for a, s, test in fs:
       for t, v in zip(T[:3], a): d[t].append(v)
-      secs["tree(1)"] += s[0]; secs["tree(30)"] += s[1]
+      secs["balsa(1)"] += s[0]; secs["balsa(30)"] += s[1]
       tset  = set(test)
       train = [i for i in range(len(d2h)) if i not in tset]
       t0 = time.time()

@@ -9,7 +9,7 @@ the learner wins.  The regression section has the same table on rel; this
 is the one on AUC, and the two use the same three learners so they can be
 read against each other.
 
-tree(1) is excluded, as in the paper's headline: a deliberately crippled
+balsa(1) is excluded, as in the paper's headline: a deliberately crippled
 single tree would inflate the learner share with a gap nobody is choosing
 between.  Two sets are excluded as well -- TabICL's per-fold timeout fired
 on them, and an unbalanced two-way layout does not decompose
@@ -82,8 +82,8 @@ classification corpus, so the one number in that box can be checked
 against the parts it averages. {\em data}, {\em learner} and {\em fold}
 are $\eta^2$ percentages; {\em other} is what those three leave, the
 interaction between learner and data set. The last column is {\em
-data}/{\em learner}. The learners are LightGBM, {\tt tree(30)} and
-TabICL --- the three a reader is choosing between; {\tt tree(1)} is
+data}/{\em learner}. The learners are LightGBM, {\tt balsa(30)} and
+TabICL --- the three a reader is choosing between; {\tt balsa(1)} is
 left out, since a deliberately crippled single tree would inflate the
 learner share with a gap nobody is weighing. Two sets are left out as
 well: TabICL's per-fold timeout fired on {\tt bank-marketing} and {\tt

@@ -37,21 +37,21 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 # label, colour, marker -- the same ink as every other figure here
-INK = {"tree(1)":  ("#2ca02c", "^"), "lgbm(100)": ("#2a6fdb", "o"),
-       "tree(30)": ("#e8613c", "s"), "TabICL":    ("#000000", "D"),
+INK = {"balsa(1)":  ("#2ca02c", "^"), "lgbm(100)": ("#2a6fdb", "o"),
+       "balsa(30)": ("#e8613c", "s"), "TabICL":    ("#000000", "D"),
        "random":    ("#8a8f98", "v"), "1nn": ("#7b3fa0", "P"),
        "acquire+1nn": ("#e8613c", "s"), "random+1nn": ("#8a8f98", "v"),
-       "acq:tree(1)":   ("#2ca02c", "^"), "acq:lgbm(100)": ("#2a6fdb", "o"),
-       "acq:tree(30)":  ("#e8613c", "s"), "acq:1nn":       ("#7b3fa0", "P"),
+       "acq:balsa(1)":   ("#2ca02c", "^"), "acq:lgbm(100)": ("#2a6fdb", "o"),
+       "acq:balsa(30)":  ("#e8613c", "s"), "acq:1nn":       ("#7b3fa0", "P"),
        "acq:TabICL":    ("#000000", "D"), "rand:1nn":      ("#17a9b8", "v")}
-ORDER = ["tree(1)", "lgbm(100)", "tree(30)", "TabICL"]
+ORDER = ["balsa(1)", "lgbm(100)", "balsa(30)", "TabICL"]
 # `random` -- the same budget spent with no model -- is the floor these
 # are judged against, and sec:active reports it; it is kept out of the
 # figure, where six lines were two too many to follow.
 # the optimizer study names its treatments by how the 45 training rows
 # were chosen as well as by what ranked the test set, because the first
 # half of that pair turns out to matter less than anyone expects
-ACTORDER = ["acq:lgbm(100)", "acq:tree(30)", "acq:1nn", "acq:TabICL",
+ACTORDER = ["acq:lgbm(100)", "acq:balsa(30)", "acq:1nn", "acq:TabICL",
             "rand:1nn"]
 ABLORDER = ["random+1nn", "acquire+1nn"]
 FS = dict(tick=14, lab=15, mono=13, bar=15)
@@ -66,7 +66,7 @@ def spread(v):
 
 def read_cls(paths):
     "set -> treatment -> folds, plus total seconds per treatment."
-    key = {"1:q16": "tree(1)", "n30": "tree(30)",
+    key = {"1:q16": "balsa(1)", "n30": "balsa(30)",
            "lgbm": "lgbm(100)", "tabicl": "TabICL"}
     F, secs = {}, dict.fromkeys(ORDER, 0.0)
     for p in paths:
@@ -87,7 +87,7 @@ def read_act(paths, abl=False):
     their own per-fold seconds, so the runtime bars here are measured on
     exactly the folds the curves are drawn from."""
     key = ({"a.knn": "acquire+1nn", "r.knn": "random+1nn"} if abl else
-           {"a.b30": "acq:tree(30)", "a.lgbm": "acq:lgbm(100)",
+           {"a.b30": "acq:balsa(30)", "a.lgbm": "acq:lgbm(100)",
             "a.tabicl": "acq:TabICL", "a.knn": "acq:1nn",
             "r.knn": "rand:1nn"})
     F, secs = {}, dict.fromkeys(ABLORDER if abl else ACTORDER, 0.0)
@@ -103,7 +103,8 @@ def read_act(paths, abl=False):
 
 
 def read_reg(paths):
-    key = {"tree1": "tree(1)", "tree30": "tree(30)",
+    key = {"tree1": "balsa(1)", "tree30": "balsa(30)",
+           "tree(1)": "balsa(1)", "tree(30)": "balsa(30)",
            "lgbm": "lgbm(100)", "tabicl": "TabICL"}
     F, secs = {}, dict.fromkeys(ORDER, 0.0)
     for p in paths:
@@ -140,7 +141,7 @@ def main():
         ORDER = ACTORDER
         # `random` is the budget spent without a model: it is the baseline
         # the others are judged against, not a learner being compared
-        VARARMS = ("acq:1nn", "acq:lgbm(100)", "acq:tree(30)", "acq:TabICL")
+        VARARMS = ("acq:1nn", "acq:lgbm(100)", "acq:balsa(30)", "acq:TabICL")
     nan = float("nan")
     mu = {(s, a): (st.fmean(F[s][a]) if a in F[s] else nan)
           for s in F for a in ORDER}
@@ -151,7 +152,7 @@ def main():
     # is capped by rows in regression), those sets sort last, among
     # themselves by the fallback -- a NaN key would order nothing.
     SORT = os.getenv("SORTBY", "acquire+1nn" if mode == "abl" else
-                     "acq:1nn" if mode == "act" else "tree(30)")
+                     "acq:1nn" if mode == "act" else "balsa(30)")
     FALL = "lgbm(100)"
     hi = mode != "reg"                     # only rel is small-is-good
     def key(s):
@@ -169,7 +170,7 @@ def main():
     HGT = {"cls": 3.3, "reg": 3.3, "act": 3.05}.get(mode, 3.5)
     fig = plt.figure(figsize=(14.3, HGT))
     gs = fig.add_gridspec(1, 5, wspace=0,
-                          width_ratios=[.55 * len(ORDER), 3.1, 20, 0.5, 10.5])
+                          width_ratios=[6.2, 2.0, 19.4, 0.5, 9.0])
     bx, ax = fig.add_subplot(gs[0]), fig.add_subplot(gs[2])
     vx = fig.add_subplot(gs[4])
 
@@ -207,34 +208,31 @@ def main():
                   fontsize=FS["lab"])
     for s_ in ("top", "right"): ax.spines[s_].set_visible(False)
 
-    _barlab = []
-    bt = sorted((secs[a], a, INK[a][0]) for a in ORDER if secs.get(a))
-    bx.bar(range(len(bt)), [b[0] for b in bt], color=[b[2] for b in bt],
-           width=.84)
-    bx.set_yscale("log")
-    # A modest start; the exact headroom is measured below, once the
-    # labels have been laid out.  Guessing it in decades left the bars a
-    # sliver of their panel.
-    bx.set_ylim(min(b[0] for b in bt) / 3, max(b[0] for b in bt) * 4)
-    for i, b in enumerate(bt):
-        _barlab.append(bx.text(i, b[0] * 1.9, f"{b[0]:,.0f}s" if b[0] >= 100
-                else f"{b[0]:.1f}s", ha="center", va="bottom",
-                rotation=90, weight="bold", fontsize=FS["bar"] - 6))
-    bx.set_xticks(range(len(bt)))
-    # stood up: four or five names side by side in a panel this narrow
-    # would collide, and they are long now that each one names both the
-    # row choice and the ranker
-    bx.set_xticklabels([b[1] for b in bt], rotation=90, ha="center",
-                       va="top", fontsize=FS["bar"] - 7)
-    # titles go INSIDE their panels: as titles they sat above the axes
-    # and shortened every panel in the row, leaving a band of background
-    # over the curves
-    # heading on top, its gloss hanging underneath it: a two-line gloss
-    # anchored at the bottom grows UP into the heading
+    # COST as nested area-proportional squares, the same ink as the
+    # old Fig 1: the big black box is the dearest treatment; every
+    # other algorithm in the row nests in its bottom-left corner at
+    # side = sqrt(its secs / the dearest's).  At this scale the cheap
+    # ones are specks, which is the panel's point.
+    bt = sorted(((secs[a], a, INK[a][0]) for a in ORDER if secs.get(a)),
+                reverse=True)
+    big, bign, bigc = bt[0]
+    bx.set_aspect("equal", adjustable="box")
+    bx.set_xlim(0, 1.02); bx.set_ylim(0, 1.02)
+    bx.add_patch(plt.Rectangle((0, 0), 1, 1, fc=bigc, ec=bigc))
+    bx.text(.94, .94, f"{bign}\n{big:,.0f}s", ha="right", va="top",
+            color="white", weight="bold", fontsize=FS["bar"] - 6,
+            linespacing=1.15)
+    dx = 0.0
+    for k, (c_, a, col) in enumerate(bt[1:]):
+        r = (c_ / big) ** .5
+        bx.add_patch(plt.Rectangle((dx, 0), r, r, fc=col, ec="none"))
+        bx.text(.06, .64 - .13 * k, f"{a}, {c_:,.0f}s", ha="left",
+                va="center", color=col, fontsize=FS["bar"] - 8)
+        dx += r + .015
+    bx.set_xticks([]); bx.set_yticks([])
     HEADS = [(bx, "COST", "(secs)", .5, "center")]
-    bx.set_yticks([]); bx.set_facecolor("#fcfcfa")
-    bx.set_xlim(-.55, len(bt) - .45)
-    for s_ in ("top", "right", "left"): bx.spines[s_].set_visible(False)
+    bx.set_facecolor("#fcfcfa")
+    for s_ in bx.spines.values(): s_.set_visible(False)
 
     # right: the whole key, so nothing sits on top of the curves.
     # name, its solid line and mean, its dashed sd line, and what the
@@ -260,8 +258,8 @@ def main():
     # column stops follow the longest name: "acq:lgbm(100)" is half
     # again as wide as "lgbm(100)" and ran straight into its own swatch
     NW = 3.3 * max(len(n) for n, *_ in tv)
-    X1, X2 = NW + 9, NW + 40          # solid swatch, and the mean
-    X3, X4 = NW + 46, NW + 100         # dashed swatch, and secs/unit
+    X1, X2 = NW + 7, NW + 32          # solid swatch, and the mean
+    X3, X4 = NW + 37, NW + 80          # dashed swatch, and secs/unit
     # One row spacing for all three panels, in INCHES.  A fixed span in
     # axis units was right while every panel was the same height; now
     # they are not, and a tall panel stretched its rows apart.  Scaling
@@ -287,7 +285,7 @@ def main():
     #
     # A step can go negative, when a row is better AND cheaper than the
     # one above it.  Those read "free", which is the stronger fact.
-    prev = None
+    prev, _pricey = None, None
     for k, (n, v, sv, c) in enumerate(tv):
         y = len(tv) - 1 - k
         if prev is None:
@@ -317,7 +315,7 @@ def main():
     # key: what we suggest, and what the alternative costs
     _ann = dict(fontsize=FS["mono"] - 1, family="monospace",
                 annotation_clip=False)
-    vx.annotate("valuable ?", xy=(X4 - 3, _pricey[0] - .52),
+    if _pricey: vx.annotate("valuable ?", xy=(X4 - 3, _pricey[0] - .52),
                 xytext=(X4, -4.2), ha="right", va="center",
                 color="white", weight="bold",
                 family="monospace", fontsize=FS["mono"] + 1,
@@ -349,16 +347,6 @@ def main():
     # produced a span under len(tv), which put the lower rows outside the
     # axis.  Text is not clipped by default and lines are, so the names
     # stayed and their swatches vanished -- a confusing way to fail.
-    # Bars: grow them until their labels just fit.  The labels are
-    # rotated and fixed in points, so the room they need cannot be known
-    # before the layout; measure it and stretch the log range by exactly
-    # that fraction.
-    _f = max(bx.transAxes.inverted().transform(
-             (0, t.get_window_extent(rend).y1))[1] for t in _barlab)
-    if _f > .98:
-        _lo, _hi = bx.get_ylim()
-        bx.set_ylim(_lo, _lo * (_hi / _lo) ** (_f / .98))
-
     # The curve panel shares a gridspec row with the runtime bars, whose
     # rotated names hang well below their axes -- so the whole row was
     # shrunk to clear text that belongs to a different panel.  Drop the

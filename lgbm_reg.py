@@ -39,7 +39,7 @@ def load(f):
 
 def main():
   folds, lines = {}, open(sys.argv[1]).readlines()
-  T = ["tree(1)", "tree(30)", "mean", "lgbm"]
+  T = ["balsa(1)", "balsa(30)", "mean", "lgbm"]
   for line in lines[1:]:
     f, a, s, t = line.strip().split("|")
     folds.setdefault(f, []).append(([float(v) for v in a.split()],
@@ -54,10 +54,10 @@ def main():
     d  = {t: [] for t in T}
     for a, s, test in fs:
       base = a[2]                        # guess-the-mean mae
-      d["tree(1)"].append(a[0] / base)
-      d["tree(30)"].append(a[1] / base)
+      d["balsa(1)"].append(a[0] / base)
+      d["balsa(30)"].append(a[1] / base)
       d["mean"].append(1.0)
-      secs["tree(1)"] += s[0]; secs["tree(30)"] += s[1]
+      secs["balsa(1)"] += s[0]; secs["balsa(30)"] += s[1]
       tset  = set(test)
       train = [i for i in ok if i not in tset]
       te    = [i for i in ok if i in tset]

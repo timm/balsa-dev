@@ -24,9 +24,9 @@ import numpy as np
 
 MOOT = os.path.expanduser(os.getenv("MOOTOPT", "~/gits/moot/optimize"))
 # name in the csv, label, colour, marker -- the same ink as the AUC figures
-ARMS = [("tree1",  "tree(1)",  "#2ca02c", "^"),
+ARMS = [("tree1",  "balsa(1)",  "#2ca02c", "^"),
         ("lgbm",    "lgbm(100)", "#2a6fdb", "o"),
-        ("tree30", "tree(30)", "#e8613c", "s"),
+        ("tree30", "balsa(30)", "#e8613c", "s"),
         ("random",  "random",    "#888888", "x")]
 FS = dict(tick=14, lab=14, head=17, mono=14, bar=15)
 MIN_PANEL = 6      # folders thinner than this pool into "other"

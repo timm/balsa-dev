@@ -2,7 +2,7 @@
 """opt2csv: an optimization run's .txt into the csv the plots read.
 
 lgbm_opt.py already prints every arm's per-fold SCORE on %folds
-lines -- tree(1), tree(30), random and lgbm alike -- so unlike the
+lines -- balsa(1), balsa(30), random and lgbm alike -- so unlike the
 regression pipeline there is nothing to reconstruct here, only to
 transpose:
 
@@ -17,7 +17,7 @@ usage: python3 opt2csv.py runs/opt.txt > runs/opt.csv
 """
 import csv, sys, collections
 
-ARMS = (("tree(1)", "tree1"), ("tree(30)", "tree30"),
+ARMS = (("balsa(1)", "tree1"), ("balsa(30)", "tree30"),
         ("random", "random"), ("lgbm", "lgbm"))
 
 

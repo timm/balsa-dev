@@ -121,7 +121,7 @@ def main():
         nCfg=len(cfg), cfg_b1=f"{m_cfg['b1']:.2f}",
         cfg_b30=f"{m_cfg['b30']:.2f}",
         
-        sec_b30=f"{secs.get('tree(30)', 0):,.0f}",
+        sec_b30=f"{secs.get('balsa(30)', 0):,.0f}",
         sec_lgbm=f"{secs.get('lgbm', 0):,.0f}",
         sec_tab=f"{secs.get('TabICL', 0):,.0f}",
         costx=f"{secs.get('TabICL', 0) / max(secs.get('lgbm', 1), 1):,.0f}",

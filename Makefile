@@ -81,9 +81,9 @@ clstex: ## regenerate the paper's classification variance table
 	  > $(Paper)/clsvar.tex
 	echo "wrote $(Paper)/clsvar.tex"
 
-fig1: ## regenerate the paper's opening figure (LOC + the two runtimes)
-	python3 -B fig1.py $(Paper)/loccounts.tex > $(Paper)/fig1.tex
-	echo "wrote $(Paper)/fig1.tex"
+fig1: ## the LOC wrapfig + the line-count macros (the old 4-panel fig1 dissolved into Fig 2's COST squares)
+	python3 -B fig1.py $(Paper)/loccounts.tex $(Paper)/fig1a.tex > /dev/null
+	echo "wrote $(Paper)/fig1a.tex and loccounts.tex"
 
 reg: regfigs allfigs actfig ablfig regtex pricetex fig1 ## every generated number in the paper, recomputed
 

@@ -13,12 +13,12 @@ F = {}
 for l in L:
   if l.startswith("%folds"):
     _, f, t, *v = l.split(); F[(f, t)] = [float(x) for x in v]
-TK = ["tree(1)", "tree(30)", "lgbm"]
+TK = ["balsa(1)", "balsa(30)", "lgbm"]
 sets = sorted({f for f, _ in F},        # the gap: where tree wins
-              key=lambda f: np.mean(F[(f, "tree(30)")]) -
+              key=lambda f: np.mean(F[(f, "balsa(30)")]) -
                             np.mean(F[(f, "lgbm")]))
 d = {f: [float(np.mean(F[(f, t)])) for t in TK] for f in sets}
-T = [("tree(1)", 0, "#2ca02c", "^"), ("tree(30)", 1, "#e8613c", "s"),
+T = [("balsa(1)", 0, "#2ca02c", "^"), ("balsa(30)", 1, "#e8613c", "s"),
      ("lgbm(100)", 2, "#2a6fdb", "o")]
 FS = dict(tick=14, lab=14, head=17, mono=14, bar=15)
 fig = plt.figure(figsize=(14.3, 5.2))

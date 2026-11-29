@@ -23,9 +23,9 @@ import numpy as np
 
 MOOT = os.path.expanduser(os.getenv("MOOTREG", "~/gits/moot/regression"))
 # name in the csv, label, colour, marker -- the same ink as the AUC figures
-ARMS = [("tree1",  "tree(1)",  "#2ca02c", "^"),
+ARMS = [("tree1",  "balsa(1)",  "#2ca02c", "^"),
         ("lgbm",    "lgbm(100)", "#2a6fdb", "o"),
-        ("tree30", "tree(30)", "#e8613c", "s"),
+        ("tree30", "balsa(30)", "#e8613c", "s"),
         ("tabicl",  "TabICL",    "#000000", "D")]
 FS = dict(tick=14, lab=14, head=17, mono=14, bar=15)
 

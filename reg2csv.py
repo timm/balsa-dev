@@ -23,7 +23,7 @@ usage: python3 reg2csv.py runs/sereg.dat runs/sereg.txt [runs/sereg-tabicl.txt]
 """
 import sys, collections
 
-ARMS = ("tree(1)", "tree(30)", "lgbm")
+ARMS = ("balsa(1)", "balsa(30)", "lgbm")
 OUT  = ("tree1", "tree30", "lgbm")
 
 
