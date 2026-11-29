@@ -124,6 +124,12 @@ function zeros(n)
 
 function Ys(nk)  return {nk=nk, n=0, has=zeros(nk)} end
 
+function Counts.reset(i)
+  for j = 1, i.nk do i.has[j] = 0 end
+  i.n = 0 end
+
+function Num.reset(i)  i.n, i.mu, i.m2 = 0, 0, 0 end
+
 function Counts.fold(i,b,inc,u)
   for j = 1, i.nk do
     u.has[j] = i.has[j] + inc * b.has[j] end
@@ -268,17 +274,24 @@ Tree = {}
 function Tree.split_score(a,b,div)
   return (a.n * div(a) + b.n * div(b)) / (a.n + b.n + 1e-32) end
 
+local POOLS = setmetatable({},{__mode="k"})  -- mk -> spare summaries
+
 function Tree.cuts(i,rows,targets,mk,leaf,best,ops)
   local last,bins,label,prefix,remaining,scratch,left,right,add,fold,div,split = #i.labels, {}
   add, fold, div = ops.add, ops.fold, ops.div
   split = i.isnum and Num.split_bin or Sym.split_bin
-  -- The extra bin holds symbols outside the retained labels.
-  for b = 1, last + 1 do bins[b] = mk() end
+  -- Summaries are reused, not rebuilt: one pool per mk (so per forest).
+  -- The extra bin holds symbols outside the retained labels; then
+  -- come three spares.
+  bins = POOLS[mk]
+  if not bins then bins = {}; POOLS[mk] = bins end
+  for b = 1, last + 4 do
+    if bins[b] then ops.reset(bins[b]) else bins[b] = mk() end end
+  prefix, remaining, scratch = bins[last+2], bins[last+3], bins[last+4]
   for j, row in ipairs(rows) do
     label = row.labels[i.at]
     if label > 0 then add(bins[label],targets[j]) end end
-  prefix, remaining, scratch = mk(), mk(), mk()
-  for _, bin in ipairs(bins) do fold(remaining,bin,1,remaining) end
+  for b = 1, last + 1 do fold(remaining,bins[b],1,remaining) end
   -- Numeric cuts shrink remaining. Symbolic cuts use it as a fixed total.
   for b = 1, last do
     left, right = split(bins[b],prefix,remaining,scratch,fold)
@@ -315,14 +328,19 @@ function Tree.new(rows,y,xcols,mk,m,leaf,maxd,  lvl,ops)
       push(Tree.goes_left(col,v,row) and yes or no,row) end
     if min(#yes,#no) >= max(1,leaf) then
       node.col, node.v = col, v
+      node.at, node.isnum = col.at, col.isnum
       node.yes = Tree.new(yes,y,xcols,mk,m,leaf,maxd,lvl + 1,ops)
       node.no  = Tree.new(no,y,xcols,mk,m,leaf,maxd,lvl + 1,ops) end end
   adds(targets,node.ys,ops.add)
   return node end
 
 function Tree.leaf_of(i,row)
+  local labels,l = row.labels     -- goes_left, inlined: no calls per node
   while i.yes do
-    i = Tree.goes_left(i.col,i.v,row) and i.yes or i.no end
+    l = labels[i.at]
+    if l < 0 then i = i.yes
+    elseif i.isnum then i = l <= i.v and i.yes or i.no
+    else i = l == i.v and i.yes or i.no end end
   return i end
 
 -- Forest -------------------------------------------------------------------
