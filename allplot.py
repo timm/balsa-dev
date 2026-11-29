@@ -231,7 +231,7 @@ def main():
         # labels stack top-left; every arrow leaves the label's LEFT
         # edge (relpos), so no arrow ever crosses the text column
         bx.annotate(f"{short(a)}\n{c_:,.0f}s", xy=(dx + r * .5, r + .05),
-                    xytext=(.05, .90 - .20 * k), color="white",
+                    xytext=(.06 + .17 * k, .82 - .20 * k), color="white",
                     fontsize=FS["bar"] - 1, va="center", weight="bold",
                     linespacing=1.05,
                     arrowprops=dict(arrowstyle="->", color="white",
