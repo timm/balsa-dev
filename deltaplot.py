@@ -93,9 +93,9 @@ def main():
     kx.text(2.3, 6.9, f"no difference the test\ncan see  ({len(gx)} sets)",
             ha="left", va="center", fontsize=FS["mono"])
     kx.plot(1.05, 4.6, "o", color="#e8613c", ms=6)
-    kx.text(2.3, 4.6, f"one data set\n({len(d)} in all, {len(cx)} of them\n"
-            "outside a grey band)", ha="left", va="center",
-            fontsize=FS["mono"])
+    kx.text(2.3, 4.6, f"the difference, on\none data set ({len(d)} in"
+            f"\nall, {len(cx)} outside a grey band)", ha="left",
+            va="center", fontsize=FS["mono"])
     ax.set_xlim(-1, len(d)); ax.set_xticks([])
     ax.set_xlabel(f"{len(d)} data sets, ordered by the difference",
                   fontsize=FS["lab"])
