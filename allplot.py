@@ -279,9 +279,9 @@ def main():
     mono2 = dict(family="monospace", fontsize=FS["mono"] - 1)
     hd = dict(family="monospace", fontsize=FS["mono"] - 3, color="#555")
     UNIT = {"cls": "AUC", "reg": "err"}.get(mode, "win")
-    vx.text(X2, len(tv) + .55, "mean", ha="right", va="center", **hd)
-    vx.text(X3 + 5, len(tv) + .55, "sd", ha="center", va="center", **hd)
-    vx.text(X4, len(tv) + .55, f"$\\Delta$secs/$\\Delta${UNIT}",
+    vx.text(X2, len(tv) + .32, "mean", ha="right", va="center", **hd)
+    vx.text(X3 + 5, len(tv) + .32, "sd", ha="center", va="center", **hd)
+    vx.text(X4, len(tv) + .32, f"$\\Delta$secs/$\\Delta${UNIT}",
             ha="right", va="center", **hd)
     # every row priced the same way: its total seconds over the points it
     # Each row is priced against the row ABOVE it: the extra seconds it
