@@ -58,8 +58,8 @@ sesoitex: ## the SESOI sweep table: what survives a rising floor
 	echo "wrote $(Paper)/sesoi.tex"
 
 acttex: ## the optimizer study's variance table, for the back of the paper
-	python3 -B actvar.py runs/active.txt runs/active-knn.txt \
-	  runs/active-tabicl.txt > $(Paper)/actvar.tex
+	python3 -B actvar.py runs/active-lua.txt \
+	  runs/active-secs-heavy.txt > $(Paper)/actvar.tex
 	echo "wrote $(Paper)/actvar.tex"
 
 ablfig: ## the acquisition ablation: smart acquire vs random select

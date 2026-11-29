@@ -56,21 +56,28 @@ def reg():
     f = lambda k: 100 * (1 - st.fmean([st.fmean([float(r[k]) for r in D[s]])
                                        for s in ok]))
     return ("regression", "0.01 of rel",
-            [(r"{\tt balsa(1)}", f("rel_tree1"), secs["balsa(1)"]),
-             (r"{\tt balsa(30)}", f("rel_tree30"), secs["balsa(30)"]),
+            [(r"{\tt balsa(1)}", f("rel_tree1"), secs["tree(1)"]),
+             (r"{\tt balsa(30)}", f("rel_tree30"), secs["tree(30)"]),
              ("LightGBM", f("rel_lgbm"), secs["lgbm"]),
              ("TabICL", f("rel_tabicl"), secs["TabICL"])])
 
 
 def act():
     G, S = {}, collections.defaultdict(float)
-    for p in glob.glob("runs/active*.txt"):
+    # one source per arm, no glob: the Lua rig for the arms Fig 2c
+    # draws, the pypy table for balsa(1), CPython for lgbm/TabICL --
+    # all measured on this machine
+    SRC = [("runs/active-lua.txt", {"a.b30", "a.knn", "r.knn"}),
+           ("runs/active-secs-tree.txt", {"a.b1"}),
+           ("runs/active-secs-heavy.txt", {"a.lgbm", "a.tabicl"})]
+    for p, keep in SRC:
         for l in open(p):
             if l.startswith("%folds"):
                 _, s, a, *v = l.split()
-                G.setdefault(s, {})[a] = [float(x) for x in v]
+                if a in keep: G.setdefault(s, {})[a] = [float(x) for x in v]
             elif l.startswith("%secs"):
-                _, s, a, *v = l.split(); S[a] += sum(map(float, v))
+                _, s, a, *v = l.split()
+                if a in keep: S[a] += sum(map(float, v))
     arms = ("a.b1", "a.b30", "a.knn", "r.knn", "a.lgbm", "a.tabicl")
     ok = [s for s in G if all(a in G[s] for a in arms)]
     g = lambda a: st.fmean([st.fmean(G[s][a]) for s in ok])

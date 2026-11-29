@@ -167,10 +167,10 @@ def main():
     # bunched at the top, so they say what they say in half the room;
     # 2c's cross constantly and need all of it.  The three still sum to
     # what one height times three would have been.
-    HGT = {"cls": 3.3, "reg": 3.3, "act": 3.05}.get(mode, 3.5)
+    HGT = {"cls": 3.3, "reg": 3.3, "act": 3.3}.get(mode, 3.5)
     fig = plt.figure(figsize=(14.3, HGT))
     gs = fig.add_gridspec(1, 5, wspace=0,
-                          width_ratios=[6.2, 2.0, 19.4, 0.5, 9.0])
+                          width_ratios=[6.2, 2.6, 18.8, 0.5, 9.0])
     bx, ax = fig.add_subplot(gs[0]), fig.add_subplot(gs[2])
     vx = fig.add_subplot(gs[4])
 
@@ -225,10 +225,15 @@ def main():
     dx = 0.0
     for k, (c_, a, col) in enumerate(bt[1:]):
         r = (c_ / big) ** .5
-        bx.add_patch(plt.Rectangle((dx, 0), r, r, fc=col, ec="none"))
-        bx.text(.06, .64 - .13 * k, f"{a}, {c_:,.0f}s", ha="left",
-                va="center", color=col, fontsize=FS["bar"] - 8)
-        dx += r + .015
+        bx.add_patch(plt.Rectangle((dx, 0), r, r, fc=col,
+                                   ec="white", lw=.6))
+        bx.annotate(f"{a}, {c_:,.0f}s", xy=(dx + r * .6, r * .95),
+                    xytext=(.07, .66 - .13 * k), color="white",
+                    fontsize=FS["bar"] - 8, va="center",
+                    arrowprops=dict(arrowstyle="->", color="white",
+                                    lw=.5, shrinkA=1, shrinkB=1,
+                                    connectionstyle="arc3,rad=.25"))
+        dx += r + .02
     bx.set_xticks([]); bx.set_yticks([])
     HEADS = [(bx, "COST", "(secs)", .5, "center")]
     bx.set_facecolor("#fcfcfa")
