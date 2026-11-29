@@ -219,18 +219,19 @@ def main():
     bx.set_aspect("equal", adjustable="box")
     bx.set_xlim(0, 1.02); bx.set_ylim(0, 1.02)
     bx.add_patch(plt.Rectangle((0, 0), 1, 1, fc=bigc, ec=bigc))
-    bx.text(.95, .95, f"{bign}\n{big:,.0f}s", ha="right", va="top",
+    bx.text(.95, .12, f"{bign}\n{big:,.0f}s", ha="right", va="bottom",
             color="white", weight="bold", fontsize=FS["bar"] - 1,
-            linespacing=1.15)
-    dx = 0.0
-    for k, (c_, a, col) in enumerate(bt[1:]):
-        r = (c_ / big) ** .5
-        bx.add_patch(plt.Rectangle((dx, 0), r, r, fc=col,
+            linespacing=1.15)                    # bottom-right: the one
+    # corner the nested specks never reach
+    dx = 0.05                           # inset from the big square's
+    for k, (c_, a, col) in enumerate(bt[1:]):   # edges, so the specks
+        r = (c_ / big) ** .5                    # stand clear of them
+        bx.add_patch(plt.Rectangle((dx, .05), r, r, fc=col,
                                    ec="white", lw=.6))
         # labels stack top-left; every arrow leaves the label's LEFT
         # edge (relpos), so no arrow ever crosses the text column
-        bx.annotate(f"{a}\n{c_:,.0f}s", xy=(dx + r * .5, r),
-                    xytext=(.05, .84 - .20 * k), color="white",
+        bx.annotate(f"{a}\n{c_:,.0f}s", xy=(dx + r * .5, r + .05),
+                    xytext=(.05, .90 - .20 * k), color="white",
                     fontsize=FS["bar"] - 1, va="center", weight="bold",
                     linespacing=1.05,
                     arrowprops=dict(arrowstyle="->", color="white",
