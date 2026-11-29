@@ -138,7 +138,7 @@ def panel(x, y, tag, title, big, small, unit="", note=None):
         o.append(f"    \\filldraw[fill={c},draw=white,line width=.4pt]"
                  f" ({dx + .12:.3f},.12) rectangle"
                  f" ++({side:.3f},{tall:.3f});")
-        y = H * .62 - .38 * row
+        y = H * .50 - .38 * row
         o.append(f"    \\node[anchor=west,text=white,inner sep=1pt,align=left,"
                  f"text width={S - .35:.2f}cm,font=\\scriptsize] (l{tag}{k})"
                  f" at (.62,{y:.2f}) {{{nm}}};")
@@ -188,9 +188,8 @@ def main():
             + panel(0, 0, "", "lines of code",
                     ("LightGBM", Lgbm, "lgbmC"),
                     [(f"learner, {learner}", learner, "treeC"),
-                     (f"harness, {harness}", harness,
-                      "treeC!45!white", 2),
-                     (f"optimizer, {opt}", opt, "treeC!75!white", 1)])
+                     (f"harness, {harness}", harness, "treeC!45!white"),
+                     (f"optimizer, {opt}", opt, "treeC!75!white")])
             + "\n  \\end{tikzpicture}\n"
             "  \\caption{Lines of code, area-proportional: a box\n"
             "  holding a tenth of another is drawn at $\\sqrt{1/10}$\n"
