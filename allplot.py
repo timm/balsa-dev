@@ -319,7 +319,7 @@ def main():
                              ec="#b03020", lw=1.0))
         if n.endswith("TabICL"): _pricey = (y, cell)
     HEADS.append((vx, "VALUE",
-                  "cost of the step up\nfrom the row above;\n"
+                  "cost of the benefit step\nup from the row above;\n"
                   "smaller is better",
                   (X4 - 30) / (X4 + 1.5), "left"))
     # the two annotations the argument rests on, in the space under the
