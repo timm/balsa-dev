@@ -232,7 +232,7 @@ def main():
         # edge (relpos), so no arrow ever crosses the text column
         bx.annotate(f"{short(a)}\n{c_:,.0f}s", xy=(dx + r * .5, r + .05),
                     xytext=(.06 + .17 * k, .82 - .20 * k), color="white",
-                    fontsize=FS["bar"] - 1, va="center", weight="bold",
+                    fontsize=FS["bar"] - 2.5, va="center", weight="bold",
                     linespacing=1.05,
                     arrowprops=dict(arrowstyle="->", color="white",
                                     lw=.6, shrinkA=4, shrinkB=5,
