@@ -44,8 +44,7 @@ allfigs: ## the two overview figures: whole corpus, one axis, no groups
 	python3 -B allplot.py reg $(Paper)/ens-all-reg.png \
 	  runs/reg56.csv runs/sereg.csv
 
-Active := runs/active.txt runs/active-knn.txt runs/active-tabicl.txt \
-          runs/active-secs-tree.txt runs/active-secs-heavy.txt
+Active := runs/active-lua.txt runs/active-secs-heavy.txt
 
 actfig: ## the optimizer figure, in the same layout as Figs 2 and 3
 	python3 -B allplot.py act $(Paper)/ens-active.png $(Active)
