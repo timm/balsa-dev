@@ -35,6 +35,11 @@ every pair. Rows are sorted by the regression forest's time.
 | Lua | 32.5 / 93.2 | 72.04 / 82.38 | 28.4 / 425.9 | 0.5876 / 0.5002 |
 | CPython | 85.0 / 267.5 | 71.90 / 82.45 | 86.5 / 1305.3 | 0.5905 / 0.5014 |
 
+The per-fold scores and seconds behind this table are in
+`runs/replay-2026-11-29/` (one file per runtime and fold file, test row
+ids cut off); `python3 -B runs/replay-2026-11-29/table.py` rebuilds the
+table from them.
+
 CPU totals cover fitting and prediction across all 100 classification
 and 79 regression datasets. Classification timings also include AUC
 calculation. Score means use Figure 2's common cohorts of 98 and 69
