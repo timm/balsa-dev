@@ -223,6 +223,8 @@ def main():
     bx.text(.96, .96, f"{short(bign)}\n{big:,.0f}s", ha="right", va="top",
             color="white", weight="bold", fontsize=FS["bar"] - 1,
             linespacing=1.15)
+    y0 = .82 if len(bt) > 4 else .72    # three labels start lower, so
+    # the TabICL name stands alone in the top-right
     dx = 0.05                           # inset from the big square's
     for k, (c_, a, col) in enumerate(bt[1:]):   # edges, so the specks
         r = (c_ / big) ** .5                    # stand clear of them
@@ -231,7 +233,7 @@ def main():
         # labels stack top-left; every arrow leaves the label's LEFT
         # edge (relpos), so no arrow ever crosses the text column
         bx.annotate(f"{short(a)}\n{c_:,.0f}s", xy=(dx + r * .5, r + .05),
-                    xytext=(.06 + .17 * k, .82 - .20 * k), color="white",
+                    xytext=(.06 + .17 * k, y0 - .20 * k), color="white",
                     fontsize=FS["bar"] - 2.5, va="center", weight="bold",
                     linespacing=1.05,
                     arrowprops=dict(arrowstyle="->", color="white",
