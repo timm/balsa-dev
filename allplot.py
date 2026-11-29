@@ -170,7 +170,7 @@ def main():
     HGT = {"cls": 3.3, "reg": 3.3, "act": 3.3}.get(mode, 3.5)
     fig = plt.figure(figsize=(14.3, HGT))
     gs = fig.add_gridspec(1, 5, wspace=0,
-                          width_ratios=[7.2, 2.0, 18.4, 0.5, 9.0])
+                          width_ratios=[7.2, 2.8, 17.6, 0.5, 9.0])
     bx, ax = fig.add_subplot(gs[0]), fig.add_subplot(gs[2])
     vx = fig.add_subplot(gs[4])
 
@@ -219,10 +219,10 @@ def main():
     bx.set_aspect("equal", adjustable="box")
     bx.set_xlim(0, 1.02); bx.set_ylim(0, 1.02)
     bx.add_patch(plt.Rectangle((0, 0), 1, 1, fc=bigc, ec=bigc))
-    bx.text(.95, .15, f"{bign}\n{big:,.0f}s", ha="right", va="bottom",
+    short = lambda n: n[4:] if n.startswith("acq:") else n
+    bx.text(.96, .96, f"{short(bign)}\n{big:,.0f}s", ha="right", va="top",
             color="white", weight="bold", fontsize=FS["bar"] - 1,
-            linespacing=1.15)                    # bottom-right: the one
-    # corner the nested specks never reach
+            linespacing=1.15)
     dx = 0.05                           # inset from the big square's
     for k, (c_, a, col) in enumerate(bt[1:]):   # edges, so the specks
         r = (c_ / big) ** .5                    # stand clear of them
@@ -230,7 +230,7 @@ def main():
                                    ec="white", lw=.6))
         # labels stack top-left; every arrow leaves the label's LEFT
         # edge (relpos), so no arrow ever crosses the text column
-        bx.annotate(f"{a}\n{c_:,.0f}s", xy=(dx + r * .5, r + .05),
+        bx.annotate(f"{short(a)}\n{c_:,.0f}s", xy=(dx + r * .5, r + .05),
                     xytext=(.05, .90 - .20 * k), color="white",
                     fontsize=FS["bar"] - 1, va="center", weight="bold",
                     linespacing=1.05,
