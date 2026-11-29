@@ -2,11 +2,16 @@
 -- Enuf learner: CSV data, bins, decision trees, forests, and AUC.
 -- (c) 2026 Tim Menzies <timm@ieee.org>, MIT license
 -- Keep module functions in the exported environment, with global fallback.
+-- Objects: UPPERCASE tables hold methods, whose first argument is i.
+-- Capitalized functions are constructors: function Num(...) calls
+-- new(NUM,{...}). Methods are called with a colon: col:add(v).
 local _ENV = setmetatable({},{__index = _G or _ENV})
 if setfenv then setfenv(1,_ENV) end
 
 local floor, ceil, sqrt = math.floor, math.ceil, math.sqrt
 local max,min,log,LOG2 = math.max, math.min, math.log, math.log(2)
+
+function new(mt,t)  mt.__index = mt; return setmetatable(t,mt) end
 
 the = {seed=1234567891, prudence=0.01, bins=16, trees=30,
        cap=200, rcap=1000, leaf=2, maxd=30, rf=true}
@@ -70,21 +75,25 @@ function csv(file)
   return rows end
 
 -- Data -------------------------------------------------------------------
--- Header: Uppercase = Num, else Sym. Last char: ! class, X skip.
+-- Header: Uppercase = Num, else SYM. Last char: ! class, X skip.
 -- "?" cells unknown. A row IS its csv cells (numeric indexes),
 -- plus one named field: labels, its label per x column.
-Num, Sym, Counts, Data = {}, {}, {}, {}
+COL, YS, DATA = {}, {}, {}
+NUM, SYM = new(COL,{}), new(COL,{})          -- both inherit from COL
+
+function Num(txt,at)                        -- goal 0 if txt ends in "-"
+  return new(NUM,{at=at, txt=txt, n=0, isnum=true, mu=0, m2=0,
+                  goal=txt:byte(-1) == 45 and 0 or 1}) end
+
+function Sym(txt,at)  return new(SYM,{at=at, txt=txt, n=0, has={}}) end
 
 function Col(  txt,at)
-  txt = (txt == nil) and "N" or txt
-  at = (at == nil) and 0 or at
-  local c = txt:byte(1)                  -- byte, not match: JIT-able
-  if c >= 65 and c <= 90 then           -- A..Z: numeric
-    return {is=Num, at=at, txt=txt, n=0, isnum=true, mu=0, m2=0,
-            goal=txt:byte(-1) == 45 and 0 or 1} end  -- ends in "-"
-  return {is=Sym, at=at, txt=txt, n=0, has={}} end
+  local c
+  txt, at = txt or "N", at or 0
+  c = txt:byte(1)                       -- byte, not match: JIT-able
+  return (c >= 65 and c <= 90 and Num or Sym)(txt,at) end  -- A..Z: Num
 
-function Num.add(i,v,  inc)
+function NUM.add(i,v,  inc)
   local d
   if v == "?" then return end
   inc = inc or 1
@@ -93,28 +102,28 @@ function Num.add(i,v,  inc)
   i.mu = i.mu + inc * d / i.n
   i.m2 = max(0,i.m2 + inc * d * (v - i.mu)) end
 
-function Sym.add(i,v,  inc)
+function SYM.add(i,v,  inc)
   if v == "?" then return end
   inc = inc or 1
   i.n = i.n + inc
   i.has[v] = (i.has[v] or 0) + inc end
 
-function Counts.add(i,v)
+function YS.add(i,v)
   if v > 0 then
     i.has[v] = i.has[v] + 1
     i.n = i.n + 1 end end
 
 function adds(vs,  col,add)
   col = col or Col()
-  add = add or col.is.add
+  add = add or col.add
   for _, v in ipairs(vs) do add(col,v) end
   return col end
 
-function Num.div(i)  return i.n < 2 and 0 or sqrt(i.m2 / (i.n - 1)) end
+function NUM.div(i)  return i.n < 2 and 0 or sqrt(i.m2 / (i.n - 1)) end
 
-function Sym.div(i)
+function SYM.div(i)
   local fn = function(m) return m > 0 and -(m / i.n*log(m /i.n)) or 0 end
-  return sum(i.has,term,fn) / LOG2 end
+  return sum(i.has,fn,pairs) / LOG2 end
 
 -- class counts: an array indexed by label 1..nk
 function zeros(n)
@@ -122,21 +131,21 @@ function zeros(n)
   for j = 1, n do u[j] = 0 end
   return u end
 
-function Ys(nk)  return {is=Counts, nk=nk, n=0, has=zeros(nk)} end
+function Ys(nk)  return new(YS,{nk=nk, n=0, has=zeros(nk)}) end
 
-function Counts.reset(i)
+function YS.reset(i)
   for j = 1, i.nk do i.has[j] = 0 end
   i.n = 0 end
 
-function Num.reset(i)  i.n, i.mu, i.m2 = 0, 0, 0 end
+function NUM.reset(i)  i.n, i.mu, i.m2 = 0, 0, 0 end
 
-function Counts.fold(i,b,inc,u)
+function YS.fold(i,b,inc,u)
   for j = 1, i.nk do
     u.has[j] = i.has[j] + inc * b.has[j] end
   u.n = i.n + inc * b.n
   return u end
 
-function Num.fold(i,b,inc,u)
+function NUM.fold(i,b,inc,u)
   local n,mu,gap,between = i.n + inc * b.n
   if n <= 0 then
     u.n, u.mu, u.m2 = 0, 0, 0
@@ -149,30 +158,30 @@ function Num.fold(i,b,inc,u)
   u.mu, u.n = mu, n
   return u end
 
-function Counts.div(i)
+function YS.div(i)
   local s = 0
   if i.n < 2 then return 0 end
   for _, c in ipairs(i.has) do
     if c > 0 then s = s - c * log(c) end end
   return (s / i.n + log(i.n)) / LOG2 end
 
-function Num.norm(i,v)
-  local z = (v - i.mu) / (Num.div(i) + 1e-32)
+function NUM.norm(i,v)
+  local z = (v - i.mu) / (i:div() + 1e-32)
   z = max(-3,min(3,z))
   return 1 / (1 + math.exp(-1.7 * z)) end
 
-function Data.disty(i,row)
+function DATA.disty(i,row)
   local d,n,v = 0, 0
   for _, col in ipairs(i.cols.y) do
     v = row[col.at]
     if v ~= "?" then
-      d = d + ((Num.norm(col,v) - col.goal) ^ 2)
+      d = d + ((col:norm(v) - col.goal) ^ 2)
       n = n + 1 end end
   return (d / max(n,1)) ^ 0.5 end
 
-function Num.mid(i)  return i.mu end
+function NUM.mid(i)  return i.mu end
 
-function Counts.mid(i)
+function YS.mid(i)
   local best,most = nil, -1
   for j = 1, i.nk do
     if i.has[j] > most then
@@ -202,7 +211,7 @@ function bisect(t,v,  le)
     if below then lo = mid + 1 else hi = mid end end
   return lo - 1 end
 
-function Num.labels_for(i,n,rows)
+function NUM.labels_for(i,n,rows)
   local labels,values,v,last = {}, {}
   for _, row in ipairs(rows) do
     v = row[i.at]
@@ -214,7 +223,7 @@ function Num.labels_for(i,n,rows)
     if v ~= last then last = push(labels,v) end end
   return labels end
 
-function Sym.labels_for(i,n)
+function SYM.labels_for(i,n)
   local labels,ranked = {}, keys_by_count(i.has)
   for j = 1, min(n - 1,#ranked) do
     labels[j] = ranked[j] end
@@ -222,44 +231,43 @@ function Sym.labels_for(i,n)
 
 function tolabel(col,v)
   if v == "?" then return -1 end
-  return col.is.label(col,v) end
+  return col:label(v) end
 
-function Num.label(i,v)  return max(1,bisect(i.labels,v,true)) end
+function NUM.label(i,v)  return max(1,bisect(i.labels,v,true)) end
 
-function Sym.label(i,v)
+function SYM.label(i,v)
   for j, label in ipairs(i.labels) do
     if label == v then return j end end
   return #i.labels + 1 end
 
-function Data.labelcols(i)
+function DATA.labelcols(i)
   local klass,cols = i.cols.klass, {}
   for j, col in ipairs(i.cols.x) do
-    col.labels = col.is.labels_for(col,the.bins,i.rows)
+    col.labels = col:labels_for(the.bins,i.rows)
     cols[j] = col end
   i.nk = 0
   if klass and not klass.isnum then
-    klass.labels = Sym.labels_for(klass,math.huge)
+    klass.labels = klass:labels_for(math.huge)
     push(cols,klass)
     i.nk = #klass.labels end
   return cols end
 
-function Data.labelall(i)
-  local cols = Data.labelcols(i)
+function DATA.labelall(i)
+  local cols = i:labelcols()
   for _, row in ipairs(i.rows) do
     row.labels = {}
     for _, col in ipairs(cols) do
       row.labels[col.at] = tolabel(col,row[col.at]) end end end
 
-function Data.new(rows)
-  local i,add = {cols=Cols(rows[1]), rows={}}
+function Data(rows)
+  local i = new(DATA,{cols=Cols(rows[1]), rows={}})
   for j = #rows, 2, -1 do push(i.rows,rows[j]) end
   for _, col in ipairs(i.cols.all) do
-    add = col.is.add
-    for _, row in ipairs(i.rows) do add(col,row[col.at]) end end
-  Data.labelall(i)
+    for _, row in ipairs(i.rows) do col:add(row[col.at]) end end
+  i:labelall()
   return i end
 
-Tbl = Data.new
+Tbl = Data
 
 -- Trees ------------------------------------------------------------------
 function argmost(better)
@@ -270,81 +278,77 @@ function argmost(better)
       best, score, detail = x, s, d end
     return best, score, detail end end
 
-Tree = {}
-
-function Tree.split_score(a,b)
-  local div = a.is.div
-  return (a.n * div(a) + b.n * div(b)) / (a.n + b.n + 1e-32) end
+function xpect(a,b)  -- size-weighted spread of two summaries
+  return (a.n * a:div() + b.n * b:div()) / (a.n + b.n + 1e-32) end
 
 local POOLS = setmetatable({},{__mode="k"})  -- mk -> spare summaries
 
--- Per label of col, a summary of its rows' targets; then three empty
--- spares (seen, rest, tmp). Summaries are reused, not rebuilt: one pool
--- per mk (so per forest). One extra bin holds symbols outside the
--- retained labels.
-function Tree.bins(col,rows,targets,mk)
-  local last,pool,add,label = #col.labels, POOLS[mk]
+-- Per label of this column, a summary of its rows' targets; then three
+-- empty spares (seen, rest, tmp). Summaries are reused, not rebuilt:
+-- one pool per mk (so per forest). One extra bin holds symbols outside
+-- the retained labels.
+function COL.bins(i,rows,targets,mk)
+  local last,pool,label = #i.labels, POOLS[mk]
   if not pool then pool = {}; POOLS[mk] = pool end
   for b = 1, last + 4 do
-    if pool[b] then pool[b].is.reset(pool[b]) else pool[b] = mk() end end
-  add = pool[1].is.add
+    if pool[b] then pool[b]:reset() else pool[b] = mk() end end
   for j, row in ipairs(rows) do
-    label = row.labels[col.at]
-    if label > 0 then add(pool[label],targets[j]) end end
+    label = row.labels[i.at]
+    if label > 0 then pool[label]:add(targets[j]) end end
   return pool, pool[last+2], pool[last+3], pool[last+4] end
 
-function Tree.cuts(col,rows,targets,mk,leaf,best)
-  local last,bins,seen,rest,tmp,left,right = #col.labels
-  bins, seen, rest, tmp = Tree.bins(col,rows,targets,mk)
-  for b = 1, last + 1 do rest.is.fold(rest,bins[b],1,rest) end
+function COL.cuts(i,rows,targets,mk,leaf,best)
+  local last,bins,seen,rest,tmp,left,right = #i.labels
+  bins, seen, rest, tmp = i:bins(rows,targets,mk)
+  for b = 1, last + 1 do rest:fold(bins[b],1,rest) end
   -- Numeric cuts shrink rest. Symbolic cuts use it as a fixed total.
   for b = 1, last do
-    left, right = col.is.split_bin(bins[b],seen,rest,tmp)
+    left, right = i:split_bin(bins[b],seen,rest,tmp)
     if leaf <= min(left.n,right.n) then
-      best(col,Tree.split_score(left,right),b) end end end
+      best(i,xpect(left,right),b) end end end
 
-function Num.split_bin(bin,seen,rest)
+function NUM.split_bin(i,bin,seen,rest)
   -- Move this bin from the right side to the left.
-  local fold = bin.is.fold
-  return fold(seen,bin,1,seen), fold(rest,bin,-1,rest) end
+  return seen:fold(bin,1,seen), rest:fold(bin,-1,rest) end
 
-function Sym.split_bin(bin,_,total,tmp)
-  return bin, bin.is.fold(total,bin,-1,tmp) end
+function SYM.split_bin(i,bin,_,total,tmp)
+  return bin, total:fold(bin,-1,tmp) end
 
-function Tree.best_cut(xcols,rows,targets,mk,m,leaf)
+function COL.goes_left(i,v,row)
+  local label = row.labels[i.at]
+  if label < 0 then return true end
+  if i.isnum then return label <= v end
+  return label == v end
+
+function COL.split(i,v,rows)
+  local yes,no = {}, {}
+  for _, row in ipairs(rows) do
+    push(i:goes_left(v,row) and yes or no,row) end
+  return yes, no end
+
+function best_cut(xcols,rows,targets,mk,m,leaf)
   local best,col,score,bin = argmost(function(a,b) return a < b end)
   for _, col in ipairs(pick(xcols,m)) do
-    Tree.cuts(col,rows,targets,mk,leaf,best) end
+    col:cuts(rows,targets,mk,leaf,best) end
   col, score, bin = best()
   return col, bin, score end
 
-function Tree.goes_left(col,v,row)
-  local label = row.labels[col.at]
-  if label < 0 then return true end
-  if col.isnum then return label <= v end
-  return label == v end
+TREE = {}
 
-function Tree.split(col,v,rows)
-  local yes,no = {}, {}
-  for _, row in ipairs(rows) do
-    push(Tree.goes_left(col,v,row) and yes or no,row) end
-  return yes, no end
-
-function Tree.new(rows,y,xcols,mk,m,leaf,maxd,  lvl)
-  local targets,i,col,v,yes,no = map(rows,y), {ys=mk(), n=#rows}
-  lvl = lvl or 0
-  if lvl < maxd then
-    col, v = Tree.best_cut(xcols,rows,targets,mk,m,leaf) end
+function Tree(rows,y,xcols,mk,m,leaf,maxd,  lvl)
+  local targets,i,col,v,yes,no = map(rows,y)
+  lvl, i = lvl or 0, new(TREE,{ys=mk(), n=#rows})
+  if lvl < maxd then col, v = best_cut(xcols,rows,targets,mk,m,leaf) end
   if col then
-    yes, no = Tree.split(col,v,rows)
+    yes, no = col:split(v,rows)
     if min(#yes,#no) >= max(1,leaf) then
       i.col, i.v, i.at, i.isnum = col, v, col.at, col.isnum
-      i.yes = Tree.new(yes,y,xcols,mk,m,leaf,maxd,lvl + 1)
-      i.no  = Tree.new(no,y,xcols,mk,m,leaf,maxd,lvl + 1) end end
+      i.yes = Tree(yes,y,xcols,mk,m,leaf,maxd,lvl + 1)
+      i.no  = Tree(no,y,xcols,mk,m,leaf,maxd,lvl + 1) end end
   adds(targets,i.ys)
   return i end
 
-function Tree.leaf_of(i,row)
+function TREE.leaf_of(i,row)
   local labels,l = row.labels     -- goes_left, inlined: no calls per node
   while i.yes do
     l = labels[i.at]
@@ -354,7 +358,7 @@ function Tree.leaf_of(i,row)
   return i end
 
 -- Forest -----------------------------------------------------------------
-Forest = {}
+FOREST = {}
 
 function capped(rows,y,n,  nk)
   local shuffled,kept,counts,label = shuffle(rows), {}
@@ -369,8 +373,8 @@ function capped(rows,y,n,  nk)
       push(kept,row) end end
   return kept end
 
-function Forest.new(tb,rows,y,  mk)
-  local xcols,i,nk,m,cap,sample = tb.cols.x, {}
+function Forest(tb,rows,y,  mk)
+  local xcols,i,nk,m,cap,sample = tb.cols.x, new(FOREST,{})
   mk = mk or function() return Ys(tb.nk) end
   nk = mk().nk
   m = the.rf and nk and ceil(sqrt(#xcols)) or nil
@@ -378,25 +382,25 @@ function Forest.new(tb,rows,y,  mk)
   if cap and cap ~= 0 then rows = capped(rows,y,cap,nk) end
   for j = 1, the.trees do
     sample = the.trees == 1 and rows or pick(rows,floor(#rows / 2))
-    i[j] = Tree.new(sample,y,xcols,mk,m,the.leaf,the.maxd) end
+    i[j] = Tree(sample,y,xcols,mk,m,the.leaf,the.maxd) end
   return i end
 
-function Forest.vote(i,row)
+function FOREST.vote(i,row)
   local nk,h,w,ys = i[1].ys.nk, nil, #i
   h = zeros(nk)
   for _, tree in ipairs(i) do
-    ys = Tree.leaf_of(tree,row).ys
+    ys = tree:leaf_of(row).ys
     for j = 1, nk do
       h[j] = h[j] + (ys.has[j] / ys.n / w) end end
   return h end
 
-function Forest.votes(i,rows,y)
+function FOREST.votes(i,rows,y)
   return map(rows,function(row)
-    return {y(row), Forest.vote(i,row)} end) end
+    return {y(row), i:vote(row)} end) end
 
-function Forest.predict(i,row)
-  local s,mid = 0, i[1] and i[1].ys.is.mid
-  for _, tree in ipairs(i) do s = s + mid(Tree.leaf_of(tree,row).ys) end
+function FOREST.predict(i,row)
+  local s = 0
+  for _, tree in ipairs(i) do s = s + tree:leaf_of(row).ys:mid() end
   return s / #i end
 
 -- AUC --------------------------------------------------------------------
