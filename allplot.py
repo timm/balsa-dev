@@ -230,12 +230,11 @@ def main():
         # labels stack top-left; every arrow leaves the label's LEFT
         # edge (relpos), so no arrow ever crosses the text column
         bx.annotate(f"{a}, {c_:,.0f}s", xy=(dx + r * .5, r),
-                    xytext=(.26, .64 - .17 * k), color="white",
-                    fontsize=FS["bar"] - 4, va="center",
+                    xytext=(.20, .66 - .15 * k), color="white",
+                    fontsize=FS["bar"] - 3, va="center",
                     arrowprops=dict(arrowstyle="->", color="white",
-                                    lw=.6, shrinkA=5, shrinkB=6,
-                                    relpos=(0, .5),
-                                    connectionstyle="arc3,rad=-.35"))
+                                    lw=.6, shrinkA=4, shrinkB=5,
+                                    relpos=(0, .5)))
         dx += r + .04
     bx.set_xticks([]); bx.set_yticks([])
     HEADS = [(bx, "COST", "(secs)", .5, "center")]
