@@ -57,6 +57,10 @@ sesoitex: ## the SESOI sweep table: what survives a rising floor
 	python3 -B sesoi.py > $(Paper)/sesoi.tex
 	echo "wrote $(Paper)/sesoi.tex"
 
+actdelta: ## the closing figure: TabICL minus acq:1nn, grey where the test sees no gap
+	python3 -B deltaplot.py $(Paper)/ens-active-delta.png a.tabicl a.knn \
+	  runs/active-lua.txt runs/active-secs-heavy.txt
+
 acttex: ## the optimizer study's variance table, for the back of the paper
 	python3 -B actvar.py runs/active-lua.txt \
 	  runs/active-secs-heavy.txt > $(Paper)/actvar.tex
@@ -85,7 +89,7 @@ fig1: ## the LOC wrapfig + the line-count macros (the old 4-panel fig1 dissolved
 	python3 -B fig1.py $(Paper)/loccounts.tex $(Paper)/fig1a.tex > /dev/null
 	echo "wrote $(Paper)/fig1a.tex and loccounts.tex"
 
-reg: regfigs allfigs actfig ablfig regtex pricetex fig1 ## every generated number in the paper, recomputed
+reg: regfigs allfigs actfig ablfig actdelta regtex pricetex fig1 ## every generated number in the paper, recomputed
 
 sh: $(Tmp)/bashrc $(Tmp)/nvim.lua ## bash with our prompt; vi = clean nvim
 	bash --rcfile $(Tmp)/bashrc -i
