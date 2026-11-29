@@ -318,9 +318,9 @@ def main():
             _c.set_bbox(dict(boxstyle="round,pad=.28", fc="none",
                              ec="#b03020", lw=1.0))
         if n.endswith("TabICL"): _pricey = (y, cell)
-    HEADS.append((vx, "VALUE",
-                  "cost of the benefit\nimprovement from the row above;\n"
-                  "smaller is better",
+    HEADS.append((vx, "VALUE (COST / BENEFIT)",
+                  "extra seconds needed for improvement\n"
+                  "from the row above;\nsmaller is better",
                   (X4 - 30) / (X4 + 1.5), "left"))
     # the two annotations the argument rests on, in the space under the
     # key: what we suggest, and what the alternative costs
@@ -376,12 +376,12 @@ def main():
     # headings in FIGURE coordinates, on one baseline: as axes-relative
     # text they sat at three different heights and each reserved space
     # above its own plot
-    BEN = {"cls": ("CLASSIFICATION BENEFIT",
-                   "(AUC, larger numbers are better)"),
-           "reg": ("REGRESSION BENEFIT",
-                   "(err, smaller numbers are better)")}.get(
-               mode, ("OPTIMIZATION BENEFIT",
-                      "(win, larger numbers are better)"))
+    BEN = {"cls": ("BENEFIT (for classification)",
+                   "AUC, larger numbers are better"),
+           "reg": ("BENEFIT (for regression)",
+                   "err, smaller numbers are better")}.get(
+               mode, ("BENEFIT (for optimization)",
+                      "win, larger numbers are better"))
     HEADS.insert(1, (ax, BEN[0], BEN[1], .5, "center"))
     _top = max(a.get_position().y1 for a, _, _, _, _ in HEADS)
     for _a, _head, _gloss, _at, _ha in HEADS:
