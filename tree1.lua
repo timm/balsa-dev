@@ -278,9 +278,10 @@ function Tree.split_score(a,b,div)
 
 local POOLS = setmetatable({},{__mode="k"})  -- mk -> spare summaries
 
--- Per label of column i, a summary of its rows' targets. Summaries are
--- reused, not rebuilt: one pool per mk (so per forest). One extra holds
--- symbols outside the retained labels; then come three spares.
+-- Per label of col, a summary of its rows' targets; then three empty
+-- spares (seen, rest, tmp). Summaries are reused, not rebuilt: one pool
+-- per mk (so per forest). One extra bin holds symbols outside the
+-- retained labels.
 function Tree.bins(col,rows,targets,mk,ops)
   local last,pool,add,label = #col.labels, POOLS[mk], ops.add
   if not pool then pool = {}; POOLS[mk] = pool end
@@ -289,27 +290,26 @@ function Tree.bins(col,rows,targets,mk,ops)
   for j, row in ipairs(rows) do
     label = row.labels[col.at]
     if label > 0 then add(pool[label],targets[j]) end end
-  return pool end
+  return pool, pool[last+2], pool[last+3], pool[last+4] end
 
 function Tree.cuts(col,rows,targets,mk,leaf,best,ops)
-  local last,fold,bins,prefix,remaining,scratch,split,left,right
+  local last,fold,bins,seen,rest,tmp,split,left,right
   last, fold = #col.labels, ops.fold
-  bins = Tree.bins(col,rows,targets,mk,ops)
-  prefix, remaining, scratch = bins[last+2], bins[last+3], bins[last+4]
-  for b = 1, last + 1 do fold(remaining,bins[b],1,remaining) end
-  -- Numeric cuts shrink remaining. Symbolic cuts use it as a fixed total.
+  bins, seen, rest, tmp = Tree.bins(col,rows,targets,mk,ops)
+  for b = 1, last + 1 do fold(rest,bins[b],1,rest) end
+  -- Numeric cuts shrink rest. Symbolic cuts use it as a fixed total.
   split = col.isnum and Num.split_bin or Sym.split_bin
   for b = 1, last do
-    left, right = split(bins[b],prefix,remaining,scratch,fold)
+    left, right = split(bins[b],seen,rest,tmp,fold)
     if leaf <= min(left.n,right.n) then
       best(col,Tree.split_score(left,right,ops.div),b) end end end
 
-function Num.split_bin(bin,prefix,remaining,_,fold)
+function Num.split_bin(bin,seen,rest,_,fold)
   -- Move this bin from the right side to the left.
-  return fold(prefix,bin,1,prefix), fold(remaining,bin,-1,remaining) end
+  return fold(seen,bin,1,seen), fold(rest,bin,-1,rest) end
 
-function Sym.split_bin(bin,_,total,scratch,fold)
-  return bin, fold(total,bin,-1,scratch) end
+function Sym.split_bin(bin,_,total,tmp,fold)
+  return bin, fold(total,bin,-1,tmp) end
 
 function Tree.best_cut(xcols,rows,targets,mk,m,leaf,ops)
   local best,col,score,bin = argmost(function(a,b) return a < b end)
