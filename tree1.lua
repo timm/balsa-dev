@@ -78,9 +78,10 @@ Num, Sym, Counts, Data = {}, {}, {}, {}
 function Col(  txt,at)
   txt = (txt == nil) and "N" or txt
   at = (at == nil) and 0 or at
-  if txt:match("^%u") then
+  local c = txt:byte(1)                  -- byte, not match: JIT-able
+  if c >= 65 and c <= 90 then           -- A..Z: numeric
     return {at=at, txt=txt, n=0, isnum=true, mu=0, m2=0,
-            goal=txt:match("%-$") and 0 or 1} end
+            goal=txt:byte(-1) == 45 and 0 or 1} end  -- ends in "-"
   return {at=at, txt=txt, n=0, has={}} end
 
 function Num.add(i,v,  inc)
