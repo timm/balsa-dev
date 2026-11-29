@@ -123,7 +123,8 @@ def panel(x, y, tag, title, big, small, unit="", note=None):
     bn, bv, bc = big
     o = [f"  \\begin{{scope}}[xshift={x:.2f}cm,yshift={y:.2f}cm]",
          f"    \\node[anchor=south west,font=\\scriptsize\\bfseries]"
-         f" at (0,{H + .06:.2f}) {{{tag}. {title}}};",
+         f" at (0,{H + .06:.2f})"
+         f" {{{tag + '. ' if tag else ''}{title}}};",
          f"    \\filldraw[fill={bc},draw={bc}] (0,0) rectangle ({S},{H:.2f});",
          f"    \\node[anchor=north east,align=right,text=white,"
          f"font=\\scriptsize\\bfseries] at ({S - .08:.2f},{H - .08:.2f})"
