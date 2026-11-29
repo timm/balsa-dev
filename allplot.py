@@ -219,21 +219,24 @@ def main():
     bx.set_aspect("equal", adjustable="box")
     bx.set_xlim(0, 1.02); bx.set_ylim(0, 1.02)
     bx.add_patch(plt.Rectangle((0, 0), 1, 1, fc=bigc, ec=bigc))
-    bx.text(.94, .94, f"{bign}\n{big:,.0f}s", ha="right", va="top",
-            color="white", weight="bold", fontsize=FS["bar"] - 6,
+    bx.text(.95, .95, f"{bign}\n{big:,.0f}s", ha="right", va="top",
+            color="white", weight="bold", fontsize=FS["bar"] - 3,
             linespacing=1.15)
     dx = 0.0
     for k, (c_, a, col) in enumerate(bt[1:]):
         r = (c_ / big) ** .5
         bx.add_patch(plt.Rectangle((dx, 0), r, r, fc=col,
                                    ec="white", lw=.6))
-        bx.annotate(f"{a}, {c_:,.0f}s", xy=(dx + r * .6, r * .95),
-                    xytext=(.07, .66 - .13 * k), color="white",
-                    fontsize=FS["bar"] - 8, va="center",
+        # labels stack top-left; every arrow leaves the label's LEFT
+        # edge (relpos), so no arrow ever crosses the text column
+        bx.annotate(f"{a}, {c_:,.0f}s", xy=(dx + r * .5, r),
+                    xytext=(.30, .66 - .15 * k), color="white",
+                    fontsize=FS["bar"] - 5, va="center",
                     arrowprops=dict(arrowstyle="->", color="white",
-                                    lw=.5, shrinkA=1, shrinkB=1,
-                                    connectionstyle="arc3,rad=.25"))
-        dx += r + .02
+                                    lw=.6, shrinkA=3, shrinkB=1,
+                                    relpos=(0, .5),
+                                    connectionstyle="arc3,rad=-.25"))
+        dx += r + .04
     bx.set_xticks([]); bx.set_yticks([])
     HEADS = [(bx, "COST", "(secs)", .5, "center")]
     bx.set_facecolor("#fcfcfa")
@@ -335,6 +338,11 @@ def main():
 
     fig.set_facecolor("#fcfcfa"); ax.set_facecolor("#fcfcfa")
     plt.tight_layout()
+    # the square at ONE physical size in every figure: aspect="equal"
+    # alone let each figure's own layout pick a different side length
+    _p = bx.get_position()
+    _w, _h = 2.2 / fig.get_figwidth(), 2.2 / fig.get_figheight()
+    bx.set_position([_p.x0, _p.y1 - _h, _w, _h])
     # park the y label against its own axis, clear of the runtime bars
     fig.canvas.draw()
     rend = fig.canvas.get_renderer()
