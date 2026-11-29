@@ -131,20 +131,23 @@ def panel(x, y, tag, title, big, small, unit="", note=None):
          f" {{{bn}\\\\{bv:,.0f}{unit}}};"]
     for k, item in enumerate(small):
         nm, v, c = item[:3]
-        row = item[3] if len(item) > 3 else k   # label row, if not k
         r = (v / bv) ** .5
         side, tall = S * r, H * r
-        dx = sum(S * (u / bv) ** .5 + .06 for it in small[:k] for u in [it[1]])
+        dx = sum(S * (u / bv) ** .5 + .06 for it in small[:k]
+                 for u in [it[1]])
         o.append(f"    \\filldraw[fill={c},draw=white,line width=.4pt]"
                  f" ({dx + .12:.3f},.12) rectangle"
                  f" ++({side:.3f},{tall:.3f});")
-        y = H * .50 - .38 * row
-        o.append(f"    \\node[anchor=west,text=white,inner sep=1pt,align=left,"
-                 f"text width={S - .35:.2f}cm,font=\\scriptsize] (l{tag}{k})"
-                 f" at (.62,{y:.2f}) {{{nm}}};")
-        o.append(f"    \\draw[->,white,line width=.4pt,shorten >=2.5pt]"
-                 f" (l{tag}{k}.west) to[out=180,in=60]"
-                 f" ({dx + .12 + side * .6:.3f},{.12 + tall * .9:.3f});")
+        # labels staircase top-left to bottom-right, one straight
+        # arrow each, so nothing crosses (the Fig 2 recipe)
+        lx, ly = .24 + .40 * k, H * .58 - .30 * k
+        o.append(f"    \\node[anchor=west,text=white,inner sep=1pt,"
+                 f"font=\\scriptsize] (l{tag}{k})"
+                 f" at ({lx:.2f},{ly:.2f}) {{{nm}}};")
+        o.append(f"    \\draw[->,white,line width=.4pt,shorten >=2pt]"
+                 f" ({lx + .06:.2f},{ly - .09:.2f})"
+                 f" -- ({dx + .12 + side * .6:.3f},"
+                 f"{.12 + tall:.3f});")
     if note:
         o.append(f"    \\node[anchor=south west,text=white,inner sep=1pt,"
                  f"font=\\scriptsize\\itshape] at (.1,.08) {{{note}}};")
