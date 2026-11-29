@@ -57,9 +57,9 @@ sesoitex: ## the SESOI sweep table: what survives a rising floor
 	python3 -B sesoi.py > $(Paper)/sesoi.tex
 	echo "wrote $(Paper)/sesoi.tex"
 
-actdelta: ## the closing figure: TabICL minus acq:1nn, grey where the test sees no gap
-	python3 -B deltaplot.py $(Paper)/ens-active-delta.png a.tabicl a.knn \
-	  runs/active-lua.txt runs/active-secs-heavy.txt
+actdelta: ## the closing figure: acq:1nn minus rand:1nn, grey where the test sees no gap
+	python3 -B deltaplot.py $(Paper)/ens-active-delta.png a.knn r.knn \
+	  runs/active-lua.txt
 
 acttex: ## the optimizer study's variance table, for the back of the paper
 	python3 -B actvar.py runs/active-lua.txt \
