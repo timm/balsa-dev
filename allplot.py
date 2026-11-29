@@ -220,7 +220,7 @@ def main():
     bx.set_xlim(0, 1.02); bx.set_ylim(0, 1.02)
     bx.add_patch(plt.Rectangle((0, 0), 1, 1, fc=bigc, ec=bigc))
     bx.text(.95, .95, f"{bign}\n{big:,.0f}s", ha="right", va="top",
-            color="white", weight="bold", fontsize=FS["bar"] - 3,
+            color="white", weight="bold", fontsize=FS["bar"] - 1,
             linespacing=1.15)
     dx = 0.0
     for k, (c_, a, col) in enumerate(bt[1:]):
@@ -229,9 +229,10 @@ def main():
                                    ec="white", lw=.6))
         # labels stack top-left; every arrow leaves the label's LEFT
         # edge (relpos), so no arrow ever crosses the text column
-        bx.annotate(f"{a}, {c_:,.0f}s", xy=(dx + r * .5, r),
-                    xytext=(.20, .66 - .15 * k), color="white",
-                    fontsize=FS["bar"] - 3, va="center",
+        bx.annotate(f"{a}\n{c_:,.0f}s", xy=(dx + r * .5, r),
+                    xytext=(.05, .84 - .20 * k), color="white",
+                    fontsize=FS["bar"] - 1, va="center", weight="bold",
+                    linespacing=1.05,
                     arrowprops=dict(arrowstyle="->", color="white",
                                     lw=.6, shrinkA=4, shrinkB=5,
                                     relpos=(0, .5)))
@@ -388,7 +389,7 @@ def main():
         if _gloss:
             fig.text(_x, _top + .085, _gloss, ha=_ha, va="top",
                      multialignment=_ha,
-                     fontsize=FS["lab"] - 6)
+                     fontsize=FS["lab"] - 4)
 
     _vh = vx.get_position().height * fig.get_figheight()
     vx.set_ylim(TOP - max(_vh / 0.23, len(tv) + 2.4), TOP)
