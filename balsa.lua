@@ -1,13 +1,19 @@
 -- vim: set ts=2 sw=2 sts=2 et cc=75:
--- balsa.lua: CSV data, bins, decision trees, forests, and AUC.
--- Its rig, balsa_eg.lua, replays recorded folds through it.
--- (c) 2026 Tim Menzies <timm@ieee.org>, MIT license
--- Grouped by class: COL, NUM, SYM, YS, TBL, TREE, FOREST; then the
--- utilities. A helper only one class calls sits with that class.
--- Keep module functions in the exported environment, with global fallback.
--- Objects: UPPERCASE tables hold methods, whose first argument is i.
--- Capitalized functions are constructors: function Num(...) calls
--- new(NUM,{...}). Methods are called with a colon: col:add(v).
+local help = [[
+balsa: csv data, bins, decision trees, forests, and AUC
+(c) 2026 Tim Menzies <timm@ieee.org>, MIT license
+
+Options:
+  -s --seed=1234567891  random number seed (Park-Miller)
+  -b --bins=16          labels per numeric column
+  -t --trees=30         trees per forest
+  -C --cap=200          rows kept per class (classification)
+  -R --rcap=1000        rows kept, total (regression)
+  -l --leaf=2           no cut may leave fewer rows than this
+  -D --maxd=30          max tree depth
+  -r --rf=true          cols per cut: sqrt(|x|)
+]]
+-- Style: see CONTRIBUTE.md. Its rig, balsa_eg.lua, runs it.
 local _ENV = setmetatable({},{__index = _G or _ENV})
 if setfenv then setfenv(1,_ENV) end
 
@@ -16,8 +22,16 @@ local max,min,log,LOG2 = math.max, math.min, math.log, math.log(2)
 
 function new(mt,t)  mt.__index = mt; return setmetatable(t,mt) end
 
-the = {seed=1234567891, bins=16, trees=30,
-       cap=200, rcap=1000, leaf=2, maxd=30, rf=true}
+-- Config: every --key=value in the help string is a default.
+function coerce(s)
+  return tonumber(s) or s=="true" or (s~="false" and s) end
+
+function settings(txt,  u)
+  u = {}
+  for k, v in txt:gmatch("%-%-(%w+)=(%S+)") do u[k] = coerce(v) end
+  return u end
+
+_ENV.help, the = help, settings(help)
 
 COL, YS, TBL, TREE, FOREST = {}, {}, {}, {}, {}
 NUM, SYM = new(COL,{}), new(COL,{})   -- methods missing here: see COL
@@ -111,16 +125,16 @@ function NUM.labels_for(i,n,rows)
 
 function NUM.label(i,v)  return max(1,bisect(i.labels,v,true)) end
 
-function NUM.fold(i,b,inc,u)
-  local n,mu,gap,between = i.n + inc * b.n
+function NUM.fold(i,num,inc,u)
+  local n,mu,gap,between = i.n + inc * num.n
   if n <= 0 then
     u.n, u.mu, u.m2 = 0, 0, 0
     return u end
-  mu = i.mu + inc * b.n * (b.mu - i.mu) / n
+  mu = i.mu + inc * num.n * (num.mu - i.mu) / n
   -- The gap uses the mean of the smaller summary.
-  gap = b.mu - (n < i.n and mu or i.mu)
-  between = min(n,i.n) * b.n * gap * gap / max(n,i.n)
-  u.m2 = max(0,i.m2 + inc * (b.m2 + between))
+  gap = num.mu - (n < i.n and mu or i.mu)
+  between = min(n,i.n) * num.n * gap * gap / max(n,i.n)
+  u.m2 = max(0,i.m2 + inc * (num.m2 + between))
   u.mu, u.n = mu, n
   return u end
 
@@ -196,10 +210,10 @@ function YS.div(i)
     if c > 0 then s = s - c * log(c) end end
   return (s / i.n + log(i.n)) / LOG2 end
 
-function YS.fold(i,b,inc,u)
+function YS.fold(i,ys,inc,u)
   for j = 1, i.nk do
-    u.has[j] = i.has[j] + inc * b.has[j] end
-  u.n = i.n + inc * b.n
+    u.has[j] = i.has[j] + inc * ys.has[j] end
+  u.n = i.n + inc * ys.n
   return u end
 
 function YS.reset(i)

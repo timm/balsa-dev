@@ -1,30 +1,66 @@
 -- vim: set ts=2 sw=2 sts=2 et cc=75:
--- balsa_eg: replay recorded folds through balsa.lua, as tree_eg.py does
--- for tree.py. A dat line is data|scores|secs|test row ids (0-based csv
--- rows), so every learner meets the same split. One tree, then thirty.
--- (c) 2026 Tim Menzies <timm@ieee.org>, MIT license
---
--- usage: luajit balsa_eg.lua --replay    F.dat   classification AUCs
---        luajit balsa_eg.lua --regreplay F.dat   regression MAE
+local help = [[
+balsa_eg: examples, tests, and replays for balsa
+(c) 2026 Tim Menzies <timm@ieee.org>, MIT license
+usage: luajit balsa_eg.lua [options] [actions]
+
+Options:
+  -d --data=-           csv file
+  -c --cache=-          fold ids file; "-" = make folds in RAM
+  -m --m=5              xval repeats
+  -n --n=2              xval folds
+
+Actions:
+  -h                    show this help
+  --all                 run every test, in the order written
+  --replay F.dat        classification AUCs on recorded folds
+  --regreplay F.dat     regression MAE on recorded folds
+  --makecache           print fold ids for -d (with -m -n -s)
+]]
+-- Style: see CONTRIBUTE.md. Names not found here come from balsa.
 local b = require "balsa"
-local the,Tbl,Forest,Col = b.the, b.Tbl, b.Forest, b.Col
+local _ENV = setmetatable({},{__index = b})
+if setfenv then setfenv(1,_ENV) end
+
 local fmt = string.format
-local ARMS = {{1,false}, {30,true}}             -- trees, rf
 
-local function root(sub)
-  return os.getenv("MOOT" .. sub:upper()) or "~/gits/moot/" .. sub end
+_ENV.help = b.help .. "\n" .. help
+for k, v in pairs(settings(help)) do the[k] = v end
 
-local function say(s)  io.write(s,"\n"); io.flush() end
+-- eg remembers the order its entries are written in.
+ORDER = {}
+eg = setmetatable({},{__newindex = function(t,k,fn)
+  ORDER[#ORDER + 1] = k
+  rawset(t,k,fn) end})
+
+-- Flags first (-b 8 sets the.bins), then actions (eg[s] gets the
+-- next arg). Short letters come from the help text.
+function cli(t,  short)
+  short = {}
+  for s, k in _ENV.help:gmatch("(%-%a)%s+%-%-(%w+)=") do short[s] = k end
+  for j, s in ipairs(t) do
+    if short[s] then the[short[s]] = coerce(t[j + 1]) end
+    if eg[s] then srand(the.seed); eg[s](t[j + 1]) end end end
+
+-- Replays ---------------------------------------------------------------
+-- A dat line is data|scores|secs|test row ids (0-based csv rows), so
+-- every learner meets the same split. One tree, then thirty.
+ARMS = {{1,false}, {30,true}}             -- trees, rf
+
+function root(s)
+  return os.getenv("MOOT" .. s:upper()) or "~/gits/moot/" .. s end
+
+function say(s)  io.write(s,"\n"); io.flush() end
 
 -- Call fn(set, tb, test, train, ids) for each recorded fold. Tbl keeps
 -- rows last-first, so csv row x is tb.rows[#tb.rows - x].
-local function folds(dat,dir,fn)
+function folds(dat,dir,fn)
   local name,tb,f,ids,n,test,train,held,row
   for line in io.lines(dat) do
     if line:sub(1,1) ~= "#" then
       f, ids = line:match("^(.-)|.-|.-|(.-)%s*$")
       if f ~= name then
-        name, tb = f, Tbl(b.csv(dir .. "/" .. f .. ".csv")) end
+        name, tb = f, Tbl(csv(dir .. "/" .. f .. ".csv")) end
       n, test, train, held = #tb.rows, {}, {}, {}
       for x in ids:gmatch("%d+") do
         row = tb.rows[n - tonumber(x)]
@@ -33,7 +69,7 @@ local function folds(dat,dir,fn)
         if not held[r] then train[#train + 1] = r end end
       fn(f,tb,test,train,ids) end end end
 
-local function timed(fn)
+function timed(fn)
   local out,secs,t0 = {}, {}
   for k, arm in ipairs(ARMS) do
     the.trees, the.rf = arm[1], arm[2]
@@ -42,39 +78,103 @@ local function timed(fn)
     secs[k] = os.clock() - t0 end
   return out, secs end
 
-local function replay(dat)
-  say("#1:q16 n30 ")
-  folds(dat,root("classify"),function(f,tb,test,train,ids)
-    local at,y,out,secs = tb.cols.klass.at
-    y = function(row) return row.labels[at] end
-    out, secs = timed(function()
-      return b.aucs(Forest(tb,train,y):votes(test,y)) end)
-    say(fmt("%s|%.3f %.3f |%.3f %.3f |%s ",f,out[1],out[2],
-            secs[1],secs[2],ids)) end) end
-
-local function goalcol(tb)  -- the class, else the first goal in the file
+function goalcol(tb)  -- the class, else the first goal in the file
   local col = tb.cols.klass
   if col then return col end
   for _, c in ipairs(tb.cols.y) do
     if not col or c.at < col.at then col = c end end
   return col end
 
-local function mean(t)
+function mean(t)
   local s = 0
   for _, v in ipairs(t) do s = s + v end
   return s / math.max(1,#t) end
 
-local function mae(want,got)
+function mae(want,got)
   local t = {}
   for j, w in ipairs(want) do t[j] = math.abs(w - got[j]) end
   return mean(t) end
 
-local function isopt(dat)   -- optimize sets have a "/" in their name
+function isopt(dat)   -- optimize sets have a "/" in their name
   for line in io.lines(dat) do
     if line:sub(1,1) ~= "#" then
       return line:match("^(.-)|"):find("/",1,true) end end end
 
-local function regreplay(dat)
+-- Folds -----------------------------------------------------------------
+-- A fold is a list of test row ids: 0-based, csv file order, header
+-- not counted; train is every other row. Ids come from -c's cache
+-- file when given, else are made here. Either way, the same ids: they
+-- use their own generator, so no learner's draws can move them.
+function Rand(seed)
+  return function(n)
+    seed = (16807 * seed) % 2147483647
+    return 1 + math.floor((n or 1) * seed / 2147483647) end end
+
+function xval(size,m,n,seed,  rand,out,u,k,ids)
+  rand, out = Rand(seed), {}
+  for _ = 1, m do
+    u = {}
+    for j = 1, size do u[j] = j - 1 end
+    for j = size, 2, -1 do
+      k = rand(j)
+      u[j], u[k] = u[k], u[j] end
+    for kf = 1, n do
+      ids = {}
+      for j = kf, size, n do ids[#ids + 1] = u[j] end
+      table.sort(ids)
+      out[#out + 1] = ids end end
+  return out end
+
+-- The cache's first line says what made it, so a stale cache fails.
+function header(size)
+  return fmt("#N=%d m=%d n=%d seed=%d",size,the.m,the.n,the.seed) end
+
+function cachelines(size,  u)
+  u = {header(size)}
+  for _, ids in ipairs(xval(size,the.m,the.n,the.seed)) do
+    u[#u + 1] = table.concat(ids," ") end
+  return u end
+
+function cached(file,size,  out,ids)
+  out = {}
+  for line in io.lines(file) do
+    if #out == 0 and not ids then
+      assert(line == header(size),"stale cache: " .. file)
+      ids = true
+    else
+      ids = {}
+      for x in line:gmatch("%d+") do ids[#ids + 1] = tonumber(x) end
+      out[#out + 1] = ids end end
+  return out end
+
+-- raw is csv()'s list: raw[1] the header, raw[x + 2] row id x.
+function splits(raw,  size,all,out,test,train,held)
+  size, out = #raw - 1, {}
+  all = the.cache == "-" and xval(size,the.m,the.n,the.seed)
+                         or cached(the.cache,size)
+  for _, ids in ipairs(all) do
+    test, train, held = {}, {}, {}
+    for _, x in ipairs(ids) do
+      test[#test + 1], held[x + 2] = raw[x + 2], true end
+    for j = 2, #raw do
+      if not held[j] then train[#train + 1] = raw[j] end end
+    out[#out + 1] = {train,test} end
+  return out end
+
+-- Actions ---------------------------------------------------------------
+eg["-h"] = function()  print(_ENV.help) end
+
+eg["--replay"] = function(dat)
+  say("#1:q16 n30 ")
+  folds(dat,root("classify"),function(f,tb,test,train,ids)
+    local at,y,out,secs = tb.cols.klass.at
+    y = function(row) return row.labels[at] end
+    out, secs = timed(function()
+      return aucs(Forest(tb,train,y):votes(test,y)) end)
+    say(fmt("%s|%.3f %.3f |%.3f %.3f |%s ",f,out[1],out[2],
+            secs[1],secs[2],ids)) end) end
+
+eg["--regreplay"] = function(dat)
   say("#1:reg n30:reg mean ")
   folds(dat,root(isopt(dat) and "optimize" or "regression"),
     function(f,tb,test,train,ids)
@@ -95,7 +195,288 @@ local function regreplay(dat)
       say(fmt("%s|%.4g %.4g %.4g |%.3f %.3f |%s ",f,out[1],out[2],
               mae(want,base),secs[1],secs[2],ids)) end) end
 
-b.srand(the.seed)
-if     arg[1] == "--replay"    and arg[2] then replay(arg[2])
-elseif arg[1] == "--regreplay" and arg[2] then regreplay(arg[2])
-else print("usage: luajit balsa_eg.lua --replay|--regreplay F.dat") end
+eg["--makecache"] = function()
+  for _, line in ipairs(cachelines(#csv(the.data) - 1)) do
+    print(line) end end
+
+-- One test, from the default settings and the seed.
+function run(k,  ok,err)
+  for key, v in pairs(settings(_ENV.help)) do the[key] = v end
+  srand(the.seed)
+  ok, err = pcall(eg[k])
+  if not ok then print("FAIL " .. k .. " " .. tostring(err)) end
+  return ok end
+
+eg["--all"] = function(  fails)
+  fails = 0
+  for j = TESTS, #ORDER do
+    if not run(ORDER[j]) then fails = fails + 1 end end
+  print(fails .. " fail(s)")
+  os.exit(fails == 0 and 0 or 1) end
+
+TESTS = #ORDER + 1     -- every eg written after this line is a test
+
+-- Test data: made here, from the seed, so tests need no download.
+-- Class is "yes" when A > 50; B and c are noise.
+function fake(n,  rows,a)
+  rows = {{"A","B","c","klass!"}}
+  for _ = 1, n do
+    a = rand(100)
+    rows[#rows + 1] = {a, rand(100), rand(2) == 1 and "x" or "y",
+                       a > 50 and "yes" or "no"} end
+  return Tbl(rows) end
+
+-- Regression: Y- is about twice A; B is noise.
+function fakereg(n,  rows,a)
+  rows = {{"A","B","Y-"}}
+  for _ = 1, n do
+    a = rand(100)
+    rows[#rows + 1] = {a, rand(100), 2 * a + rand(5)} end
+  return Tbl(rows) end
+
+function klassof(tb,  at)
+  at = tb.cols.klass.at
+  return function(row) return row.labels[at] end end
+
+function halves(rows,  u,v)
+  u, v = {}, {}
+  for j, row in ipairs(rows) do push(j % 2 == 0 and u or v,row) end
+  return u, v end
+
+-- Tests, in the order balsa.lua explains things -------------------------
+eg["--coerce"] = function()
+  assert(coerce("8") == 8 and coerce("true") == true
+         and coerce("false") == false and coerce("abc") == "abc")
+  print("coerce: numbers, booleans, strings") end
+
+eg["--settings"] = function(  u)
+  u = settings("  -x --xx=3  doc\n  -y --yy=false")
+  assert(u.xx == 3 and u.yy == false)
+  print("settings: every --key=value becomes a default") end
+
+eg["--col"] = function()
+  assert(Col("Age").isnum and not Col("job").isnum)
+  print("col: uppercase first letter = Num, else Sym") end
+
+eg["--num"] = function(  num)
+  num = Num("Age")
+  for _, v in ipairs{2,4,4,4,5,5,7,9} do num:add(v) end
+  num:add("?")
+  assert(num.mu == 5 and math.abs(num:div() - 2.138) < 0.001
+         and num.n == 8)
+  print(fmt("num: mean %g, sd %.3f, ? skipped",num.mu,num:div())) end
+
+eg["--goal"] = function()
+  assert(Num("Price-").goal == 0 and Num("Mpg+").goal == 1)
+  print("goal: names ending in - are minimized") end
+
+eg["--norm"] = function(  num)
+  num = Num("A")
+  for v = 1, 100 do num:add(v) end
+  assert(math.abs(num:norm(num.mu) - .5) < 1e-9
+         and num:norm(10) < num:norm(90)
+         and num:norm(1e9) == num:norm(1e10))
+  print("norm: mean -> 0.5, rising, clipped at 3 sd") end
+
+eg["--numfold"] = function(  a,c,all,u)
+  a, c, all = Num("A"), Num("A"), Num("A")
+  for v = 1, 5  do a:add(v);  all:add(v) end
+  for v = 6, 10 do c:add(v);  all:add(v) end
+  u = a:fold(c,1,Num("A"))
+  assert(math.abs(u.mu - all.mu) < 1e-9
+         and math.abs(u:div() - all:div()) < 1e-9
+         and math.abs(all:fold(c,-1,Num("A")):div() - a:div()) < 1e-9)
+  print("numfold: adding then removing a summary is exact") end
+
+eg["--numlabels"] = function(  num,rows)
+  num, rows = Num("A",1), {}
+  for v = 1, 100 do rows[v] = {v} end
+  num.labels = num:labels_for(4,rows)
+  assert(#num.labels == 4 and num:label(1) == 1
+         and num:label(100) == 4 and num:label(30) <= num:label(70))
+  print("numlabels: 4 bins, labels rise with values") end
+
+eg["--sym"] = function(  sym)
+  sym = Sym("job")
+  for _, v in ipairs{"a","a","b","b","?"} do sym:add(v) end
+  assert(sym.n == 4 and math.abs(sym:div() - 1) < 1e-9)
+  print("sym: two equal values = 1 bit") end
+
+eg["--symlabels"] = function(  sym)
+  sym = Sym("job")
+  for _, v in ipairs{"a","b","b","c","c","c"} do sym:add(v) end
+  sym.labels = sym:labels_for(3)
+  assert(sym.labels[1] == "c" and sym.labels[2] == "b"
+         and sym:label("a") == 3 and sym:label("zz") == 3)
+  print("symlabels: commonest first; the rest share one label") end
+
+eg["--ys"] = function(  ys,u)
+  ys = Ys(2)
+  for _, v in ipairs{1,1,2,2} do ys:add(v) end
+  u = ys:fold(ys,-1,Ys(2))
+  assert(ys:mid() == 1 and math.abs(ys:div() - 1) < 1e-9 and u.n == 0)
+  print("ys: class counts, entropy in bits, fold out to empty") end
+
+eg["--cols"] = function(  c)
+  c = Cols{"Age","job","Price-","Mpg+","idX","klass!"}
+  assert(#c.x == 2 and #c.y == 3 and c.klass.txt == "klass!"
+         and c.all[3].isnum and not c.all[2].isnum)
+  print("cols: x, y, class, and X skipped") end
+
+eg["--tbl"] = function(  tb,row)
+  tb = Tbl{{"A","job"},{1,"a"},{"?","b"},{3,"?"}}
+  row = tb.rows[2]                         -- Tbl keeps rows last-first
+  assert(#tb.rows == 3 and tb.cols.all[1].n == 2
+         and row.labels[1] == -1)
+  print("tbl: rows in, columns summarized, ? labelled -1") end
+
+eg["--disty"] = function(  tb,good,bad)
+  tb = Tbl{{"Price-","Mpg+"},{10,40},{50,20},{30,30}}
+  for _, row in ipairs(tb.rows) do
+    if row[1] == 10 then good = row end
+    if row[1] == 50 then bad = row end end
+  assert(tb:disty(good) < tb:disty(bad))
+  print(fmt("disty: cheap+fast %.2f < dear+slow %.2f",
+            tb:disty(good),tb:disty(bad))) end
+
+eg["--split"] = function(  tb,col,yes,no)
+  tb = fake(100)
+  col = tb.cols.all[1]
+  yes, no = col:split(2,tb.rows)
+  assert(#yes + #no == 100 and #yes > 0 and #no > 0)
+  print(fmt("split: %d left, %d right, none lost",#yes,#no)) end
+
+eg["--bestcut"] = function(  tb,y,col)
+  tb = fake(200)
+  y = klassof(tb)
+  col = best_cut(tb.cols.x,tb.rows,map(tb.rows,y),
+                 function() return Ys(tb.nk) end,nil,2)
+  assert(col.txt == "A")
+  print("bestcut: picks the one column that matters") end
+
+eg["--tree"] = function(  tb,y,tree,wrong)
+  tb = fake(200)
+  y = klassof(tb)
+  tree = Tree(tb.rows,y,tb.cols.x,function() return Ys(tb.nk) end,
+              nil,2,30)
+  wrong = 0
+  for _, row in ipairs(tb.rows) do
+    if tree:leaf_of(row).ys:mid() ~= y(row) then wrong = wrong + 1 end end
+  assert(wrong <= 4)
+  print(fmt("tree: fits its own data, %d of 200 wrong",wrong)) end
+
+eg["--capped"] = function(  tb,y,kept,n)
+  tb = fake(200)
+  y = klassof(tb)
+  kept, n = capped(tb.rows,y,10,tb.nk), {0,0}
+  for _, row in ipairs(kept) do n[y(row)] = n[y(row)] + 1 end
+  assert(n[1] == 10 and n[2] == 10)
+  print("capped: at most 10 rows per class") end
+
+eg["--vote"] = function(  tb,y,fr,worst,s)
+  tb = fake(100)
+  y = klassof(tb)
+  fr, worst = Forest(tb,tb.rows,y), 0
+  for _, row in ipairs(tb.rows) do
+    s = 0
+    for _, p in ipairs(fr:vote(row)) do s = s + p end
+    worst = math.max(worst,math.abs(s - 1)) end
+  assert(worst < 1e-9)
+  print("vote: on every row, class shares sum to 1") end
+
+eg["--forest"] = function(  tb,y,train,test,a)
+  tb = fake(400)
+  y = klassof(tb)
+  train, test = halves(tb.rows)
+  a = aucs(Forest(tb,train,y):votes(test,y))
+  assert(a > 95)
+  print(fmt("forest: AUC %.1f on held-out rows",a)) end
+
+eg["--predict"] = function(  tb,at,y,train,test,fr,got,base,mu)
+  tb = fakereg(400)
+  at = tb.cols.y[1].at
+  y = function(row) return row[at] end
+  train, test = halves(tb.rows)
+  fr = Forest(tb,train,y,Col)
+  mu = mean(map(train,y))
+  got  = mae(map(test,y),map(test,function(r) return fr:predict(r) end))
+  base = mae(map(test,y),map(test,function() return mu end))
+  assert(got < base / 4)
+  print(fmt("predict: MAE %.1f vs %.1f for the mean",got,base)) end
+
+eg["--csv"] = function(  f,file,rows)
+  f = os.tmpname()
+  file = io.open(f,"w")
+  file:write("A, job\r\n 1, a\n\n?,b \n")
+  file:close()
+  rows = csv(f)
+  os.remove(f)
+  assert(#rows == 3 and rows[1][2] == "job" and rows[2][1] == 1
+         and rows[3][1] == "?" and rows[3][2] == "b")
+  print("csv: trims, skips blanks, numbers become numbers") end
+
+eg["--auc"] = function()
+  assert(auc({3,4},{1,2}) == 1 and auc({1,2},{3,4}) == 0
+         and auc({1},{1}) == .5)
+  print("auc: 1 perfect, 0 reversed, .5 for ties") end
+
+eg["--rand"] = function(  a,c)
+  srand(7); a = {rand(100),rand(100),rand(100)}
+  srand(7); c = {rand(100),rand(100),rand(100)}
+  assert(a[1] == c[1] and a[2] == c[2] and a[3] == c[3])
+  print("rand: one seed, one sequence") end
+
+eg["--shuffle"] = function(  t,u,seen)
+  t, seen = {}, {}
+  for j = 1, 50 do t[j] = j end
+  u = shuffle(t)
+  for _, v in ipairs(u) do seen[v] = true end
+  assert(#u == 50 and #seen == 50 and t[1] == 1)
+  print("shuffle: a new permutation; the input is untouched") end
+
+eg["--bisect"] = function(  t)
+  t = {10,20,20,30}
+  assert(bisect(t,20) == 1 and bisect(t,20,true) == 3
+         and bisect(t,5) == 0 and bisect(t,99) == 4)
+  print("bisect: values below, or at-or-below, v") end
+
+-- Tests of this file's own folds ----------------------------------------
+eg["--xval"] = function(  all,seen)
+  all, seen = xval(10,5,2,1), {}
+  for _, ids in ipairs(all) do
+    for _, x in ipairs(ids) do seen[x] = (seen[x] or 0) + 1 end end
+  for x = 0, 9 do assert(seen[x] == 5) end
+  assert(#all == 10 and #all[1] == 5)
+  print("xval: 5x2 = 10 folds; each row tested once per repeat") end
+
+eg["--private"] = function(  a,c)
+  a = table.concat(xval(20,1,2,the.seed)[1]," ")
+  for _ = 1, 99 do rand() end
+  c = table.concat(xval(20,1,2,the.seed)[1]," ")
+  assert(a == c and a ~= table.concat(xval(20,1,2,7)[1]," "))
+  print("private: learner draws never move the folds") end
+
+eg["--cache"] = function(  f,file,got,want,ok)
+  f = os.tmpname()
+  file = io.open(f,"w")
+  file:write(table.concat(cachelines(30),"\n"),"\n")
+  file:close()
+  got, want = cached(f,30), xval(30,the.m,the.n,the.seed)
+  ok = pcall(cached,f,31)
+  os.remove(f)
+  assert(#got == #want and table.concat(got[3]," ")
+                        == table.concat(want[3]," ") and not ok)
+  print("cache: file and RAM agree; a stale header fails") end
+
+eg["--splits"] = function(  raw,n)
+  raw = {{"A"}}
+  for v = 1, 20 do raw[#raw + 1] = {v} end
+  for _, fold in ipairs(splits(raw)) do
+    n = {}
+    for _, rows in ipairs(fold) do
+      for _, row in ipairs(rows) do n[row] = (n[row] or 0) + 1 end end
+    for j = 2, #raw do assert(n[raw[j]] == 1) end end
+  print("splits: every row in train or test, never both") end
+
+if arg and arg[0] and arg[0]:match("balsa_eg") then cli(arg) end
+return _ENV
