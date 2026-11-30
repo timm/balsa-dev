@@ -225,6 +225,7 @@ def main():
             linespacing=1.15)
     y0 = .82 if len(bt) > 4 else .72    # three labels start lower, so
     # the TabICL name stands alone in the top-right
+    label_step = .155 if mode == "act" else .17
     dx = 0.05                           # inset from the big square's
     for k, (c_, a, col) in enumerate(bt[1:]):   # edges, so the specks
         r = (c_ / big) ** .5                    # stand clear of them
@@ -232,9 +233,10 @@ def main():
                                    ec="white", lw=.6))
         # labels stack top-left; every arrow leaves the label's LEFT
         # edge (relpos), so no arrow ever crosses the text column
-        bx.annotate(f"{short(a)}\n{c_:,.0f}s", xy=(dx + r * .5, r + .05),
-                    xytext=(.06 + .17 * k, y0 - .20 * k), color="white",
-                    fontsize=FS["bar"] - 2.5, va="center", weight="bold",
+        bx.annotate(f"{a}\n{c_:,.0f}s", xy=(dx + r * .5, r + .05),
+                    xytext=(.06 + label_step * k, y0 - .20 * k), color="white",
+                    fontsize=FS["bar"] - (4.5 if mode == "act" else 2.5),
+                    va="center", weight="bold",
                     linespacing=1.05,
                     arrowprops=dict(arrowstyle="->", color="white",
                                     lw=.6, shrinkA=4, shrinkB=5,
@@ -281,9 +283,10 @@ def main():
     mono2 = dict(family="monospace", fontsize=FS["mono"] - 1)
     hd = dict(family="monospace", fontsize=FS["mono"] - 3, color="#555")
     UNIT = {"cls": "AUC", "reg": "err"}.get(mode, "win")
-    vx.text(X2, len(tv) + .32, "mean", ha="right", va="center", **hd)
-    vx.text(X3 + 5, len(tv) + .32, "sd", ha="center", va="center", **hd)
-    vx.text(X4, len(tv) + .32, f"$\\Delta$secs/$\\Delta${UNIT}",
+    header_y = len(tv) - .20
+    vx.text(X2, header_y, "mean", ha="right", va="center", **hd)
+    vx.text(X3 + 5, header_y, "sd", ha="center", va="center", **hd)
+    vx.text(X4, header_y, f"$\\Delta$secs/$\\Delta${UNIT}",
             ha="right", va="center", **hd)
     # every row priced the same way: its total seconds over the points it
     # Each row is priced against the row ABOVE it: the extra seconds it
@@ -296,7 +299,7 @@ def main():
     #
     # A step can go negative, when a row is better AND cheaper than the
     # one above it.  Those read "free", which is the stronger fact.
-    prev, _pricey = None, None
+    prev, price_box = None, None
     for k, (n, v, sv, c) in enumerate(tv):
         y = len(tv) - 1 - k
         if prev is None:
@@ -317,7 +320,7 @@ def main():
         if n.endswith("TabICL"):            # the one being pointed at
             _c.set_bbox(dict(boxstyle="round,pad=.28", fc="none",
                              ec="#b03020", lw=1.0))
-        if n.endswith("TabICL"): _pricey = (y, cell)
+            price_box = _c.get_bbox_patch()
     HEADS.append((vx, "VALUE (COST / BENEFIT)",
                   "extra seconds needed for improvement\n"
                   "from the row above;\nsmaller is better",
@@ -326,16 +329,22 @@ def main():
     # key: what we suggest, and what the alternative costs
     _ann = dict(fontsize=FS["mono"] - 1, family="monospace",
                 annotation_clip=False)
-    if _pricey: vx.annotate("valuable ?", xy=(X4 - 3, _pricey[0] - .52),
-                xytext=(X4, -4.2), ha="right", va="center",
+    # Keep the callout in the layout pass and align it after layout settles.
+    valuable = None
+    if price_box is not None:
+        fig.canvas.draw()
+        valuable = vx.annotate(
+                "valuable ?", xy=(1, .5), xycoords=price_box,
+                xytext=(X4 + 13, -3.4), textcoords="data",
+                ha="right", va="center",
                 color="white", weight="bold",
-                family="monospace", fontsize=FS["mono"] + 1,
+                family="monospace", fontsize=FS["mono"] + 4,
                 annotation_clip=False,
-                bbox=dict(boxstyle="round,pad=.34", fc="#b03020",
+                bbox=dict(boxstyle="round,pad=.42", fc="#b03020",
                           ec="none"),
                 arrowprops=dict(arrowstyle="->", color="#b03020",
-                                lw=1.3, shrinkA=9, shrinkB=6,
-                                connectionstyle="arc3,rad=.32"))
+                                lw=1.5, shrinkA=10, shrinkB=6,
+                                connectionstyle="angle3,angleA=90,angleB=0"))
     vx.set_facecolor("#fcfcfa")
     for s_ in vx.spines.values(): s_.set_visible(False)
 
@@ -396,6 +405,15 @@ def main():
 
     _vh = vx.get_position().height * fig.get_figheight()
     vx.set_ylim(TOP - max(_vh / 0.23, len(tv) + 2.4), TOP)
+    if valuable is not None:
+        fig.canvas.draw()
+        renderer = fig.canvas.get_renderer()
+        right = (fig.get_tightbbox(renderer).x1 - .08) * fig.dpi
+        box_right = valuable.get_bbox_patch().get_window_extent(renderer).x1
+        x, y = valuable.get_position()
+        px, py = vx.transData.transform((x, y))
+        x, _ = vx.transData.inverted().transform((px + right - box_right, py))
+        valuable.set_position((x, y))
     plt.savefig(out, dpi=200, bbox_inches="tight", pad_inches=.02)
     plt.savefig(out.rsplit(".", 1)[0] + ".pdf",
                 bbox_inches="tight", pad_inches=.02)
