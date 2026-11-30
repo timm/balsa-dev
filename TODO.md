@@ -1,5 +1,49 @@
 # TODO
 
+## Harness: run lots of egs (started 2026-11-29)
+
+Goal: balsa, LightGBM, TabICL and anything else meet the exact same
+train/test splits, run in parallel from a Makefile, without losing
+LuaJIT's speed (read + bin a set once, loop folds in RAM).
+
+Done:
+- [x] `CONTRIBUTE.md`: the Lua coding conventions.
+- [x] `balsa.lua` config is its help string; `the = settings(help)`.
+- [x] `balsa_eg.lua`: help string, 6-line `cli`, ordered `eg` table,
+  `--all` (each test from default settings and the seed, exit 1 on
+  any fail), 30 tests in the order the code is explained.
+- [x] Folds: private `Rand`, `xval`, `--makecache` (ids file with a
+  `#N= m= n= seed=` header), `cached` (stale header fails), `splits`
+  (train/test rows from `-c FILE`, else made in RAM). Python reads the
+  same ids and gets the same rows.
+
+Next:
+- [ ] **An action that runs balsa over `splits()`** (classification
+  AUC, regression MAE), one output line per fold:
+  `set|fold|learner|metric|secs`. Time only fit + predict, in CPU
+  seconds; add bin time / folds to each fold.
+- [ ] **Makefile rules.** `cache/%.ids` (write to `.tmp`, then
+  `cmp -s || mv`, so editing eg does not rebuild every result);
+  `out/<learner>/%.txt` depends on its csv and its ids; `-j$(J)`;
+  `.DELETE_ON_ERROR:`; `make test` runs `--all` under luajit and lua.
+  Only dependencies and calls in make; logic stays in Lua.
+- [ ] **Python side.** A small helper that reads `cache/<set>.ids`;
+  `lgbm.py` and the TabICL rig use it, timed the same way.
+- [ ] **Three-file split.** Move paper-only code (`--replay`,
+  `--regreplay`, `ARMS`, optimize, rankers) into `balsa_paper.lua`;
+  move `acquire`, `distx`, `gap`, `mids` and `byKnn` from `active.lua`
+  into `balsa.lua`, folding in its patches to `NUM.add`, `SYM.mid` and
+  `TBL.add`. Replays must not move a score.
+- [ ] **Eval in eg.** `auc`/`aucs` move from `balsa.lua` to
+  `balsa_eg.lua`; add a per-class confusion matrix (pd, pf, prec).
+- [ ] **Quick start for new users.** A few small data sets shipped in
+  `data/` so `make test` needs no download; `make data` shallow-clones
+  moot at a pinned commit; `.gitattributes` with `eol=lf`; README
+  quick start (Mac, Linux, Windows via WSL, cloned inside `~`).
+- [ ] **CI.** GitHub Actions running `make test` on ubuntu and macos.
+
+## Paper loose ends
+
 Found during the balsa -> tree rename (2026-11-27), left alone so that
 commit stayed a pure rename.
 

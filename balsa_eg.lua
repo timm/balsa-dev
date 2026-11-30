@@ -135,12 +135,11 @@ function cachelines(size,  u)
     u[#u + 1] = table.concat(ids," ") end
   return u end
 
-function cached(file,size,  out,ids)
+function cached(file,size,  out,ok,ids)
   out = {}
   for line in io.lines(file) do
-    if #out == 0 and not ids then
-      assert(line == header(size),"stale cache: " .. file)
-      ids = true
+    if not ok then
+      ok = assert(line == header(size),"stale cache: " .. file)
     else
       ids = {}
       for x in line:gmatch("%d+") do ids[#ids + 1] = tonumber(x) end
@@ -195,9 +194,12 @@ eg["--regreplay"] = function(dat)
       say(fmt("%s|%.4g %.4g %.4g |%.3f %.3f |%s ",f,out[1],out[2],
               mae(want,base),secs[1],secs[2],ids)) end) end
 
-eg["--makecache"] = function()
-  for _, line in ipairs(cachelines(#csv(the.data) - 1)) do
-    print(line) end end
+-- Counts rows as csv() does (non-blank lines), without parsing them.
+eg["--makecache"] = function(  n)
+  n = -1
+  for line in io.lines((the.data:gsub("^~",os.getenv("HOME")))) do
+    if line:find("%S") then n = n + 1 end end
+  for _, line in ipairs(cachelines(n)) do print(line) end end
 
 -- One test, from the default settings and the seed.
 function run(k,  ok,err)
