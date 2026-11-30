@@ -122,7 +122,13 @@ runs string patterns in `Col`. Its replay rig was not kept, so
    much as runtime. To settle it: a tree_fast.py (separate file; the
    293-line artifact stays as published) given the same class of
    mechanical tricks, then the same interleaved minimum-of-runs replay.
-   Until then, read "luajit fastest" with that caveat.
+   DONE 2026-11-30, sample of 6 cls + 6 reg sets on one machine:
+   tree_fast.py (pooled cut scratch, inlined split/walk; scores
+   byte-identical to tree.py) runs 1.3x (cls) and 2.1x (reg) faster
+   under pypy -- so the old table did flatter Lua -- but luajit still
+   beats the optimized pypy by 2.1x (cls) and 1.6x (reg).  The
+   headline stands with a smaller margin.  Full-corpus pass still
+   open; small sets flatter luajit.
 
 2. **Packaging for others.** Split the LightGBM and TabICL harness
    rules into their own Makefile include files; clean up balsa_eg
