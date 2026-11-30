@@ -111,3 +111,20 @@ column per node, walks trees without a call per node, and no longer
 runs string patterns in `Col`. Its replay rig was not kept, so
 `balsa_eg.lua` is a fresh port of `tree_eg.py`'s `--replay` and
 `--regreplay`; the scores above come from it.
+
+## Todo (2026-11-30)
+
+1. **The luajit-vs-pypy comparison is not yet fair.** The Lua learner
+   had two optimization rounds (pooled cut-search scratch, then the
+   plain-table rewrite) before its timings were redone; tree.py has had
+   none -- it is written for the paper's line count, not for pypy. The
+   committed replay table therefore measures implementation maturity as
+   much as runtime. To settle it: a tree_fast.py (separate file; the
+   293-line artifact stays as published) given the same class of
+   mechanical tricks, then the same interleaved minimum-of-runs replay.
+   Until then, read "luajit fastest" with that caveat.
+
+2. **Packaging for others.** Split the LightGBM and TabICL harness
+   rules into their own Makefile include files; clean up balsa_eg
+   (tree_eg) to the standard of the learner itself; bring all the Lua
+   up to the CONTRIBUTE principles.
