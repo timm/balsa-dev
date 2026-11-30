@@ -3,7 +3,7 @@ local help = [[
 balsa: csv data, bins, decision trees, forests, and AUC
 (c) 2026 Tim Menzies <timm@ieee.org>, MIT license
 
-Options:
+Base options:
   -s --seed=1234567891  random number seed (Park-Miller)
   -b --bins=16          labels per numeric column
   -t --trees=30         trees per forest
@@ -26,8 +26,8 @@ function new(mt,t)  mt.__index = mt; return setmetatable(t,mt) end
 function coerce(s)
   return tonumber(s) or s=="true" or (s~="false" and s) end
 
-function settings(txt,  u)
-  u = {}
+function settings(txt)
+  local u = {}
   for k, v in txt:gmatch("%-%-(%w+)=(%S+)") do u[k] = coerce(v) end
   return u end
 
@@ -76,9 +76,7 @@ function COL.cuts(i,rows,targets,mk,leaf,best)
 
 function COL.goes_left(i,v,row)
   local label = row.labels[i.at]
-  if label < 0 then return true end
-  if i.isnum then return label <= v end
-  return label == v end
+  return label < 0 or (i.isnum and label <= v or label == v) end
 
 function COL.split(i,v,rows)
   local yes,no = {}, {}
@@ -189,7 +187,7 @@ function SYM.split_bin(i,bin,tmp,total)
 -- YS ---------------------------------------------------------------------
 -- Class counts, the target of a classifier: an array indexed by label
 -- 1..nk.
-function Ys(nk)  return new(YS,{nk=nk, n=0, has=zeros(nk)}) end
+function Ys(nk)  return new(YS,{nk=nk, has={}}):reset() end
 
 function YS.add(i,v)
   if v > 0 then
@@ -218,7 +216,8 @@ function YS.fold(i,ys,inc,u)
 
 function YS.reset(i)
   for j = 1, i.nk do i.has[j] = 0 end
-  i.n = 0 end
+  i.n = 0
+  return i end
 
 -- TBL --------------------------------------------------------------------
 -- Rows and their columns. Header's last char: + or - a goal, ! the
@@ -254,9 +253,7 @@ function TBL.disty(i,row)
       n = n + 1 end end
   return (d / max(n,1)) ^ 0.5 end
 
-function tolabel(col,v)
-  if v == "?" then return -1 end
-  return col:label(v) end
+function tolabel(col,v)  return v == "?" and -1 or col:label(v) end
 
 function TBL.labelcols(i)
   local klass,cols = i.cols.klass, {}
@@ -281,7 +278,6 @@ function TBL.labelall(i)
 -- Cut on the best column, send rows left or right, recurse.
 function argmost(better)
   local best,score,detail
-
   return function(x,s,d)
     if x and (score == nil or better(s,score)) then
       best, score, detail = x, s, d end
@@ -350,12 +346,11 @@ function Forest(tb,rows,y,  mk)
   return i end
 
 function FOREST.vote(i,row)
-  local nk,h,w,ys = i[1].ys.nk, nil, #i
-  h = zeros(nk)
+  local nk,h,w,ys = i[1].ys.nk, {}, #i
   for _, tree in ipairs(i) do
     ys = tree:leaf_of(row).ys
     for j = 1, nk do
-      h[j] = h[j] + (ys.has[j] / ys.n / w) end end
+      h[j] = (h[j] or 0) + (ys.has[j] / ys.n / w) end end
   return h end
 
 function FOREST.votes(i,rows,y)
@@ -407,13 +402,17 @@ function aucs(wps)
   return 100 * sum / max(n,1) end
 
 -- Random numbers (Park-Miller: one seed, one answer, any interpreter).
-local seed = the.seed
+-- Rand(seed) is a private generator; rand is the shared one.
+function Rand(seed)
+  return function(  n)
+    seed = (16807 * seed) % 2147483647
+    return 1 + floor((n or 1) * seed / 2147483647) end end
 
-function srand(n)  seed = n end
+local seed = Rand(the.seed)
 
-function rand(  n)
-  seed = (16807 * seed) % 2147483647
-  return 1 + floor((n or 1) * seed / 2147483647) end
+function srand(n)  seed = Rand(n) end
+
+function rand(  n)  return seed(n) end
 
 function shuffle(t)
   local u,k = {t[1]}
@@ -436,11 +435,6 @@ function push(t,x) t[1+#t]=x; return x end
 
 function map(t,fn)
   local u={}; for j,v in ipairs(t) do u[j]=fn(v) end; return u end
-
-function zeros(n)
-  local u = {}
-  for j = 1, n do u[j] = 0 end
-  return u end
 
 function bisect(t,v,  le)
   local lo,hi,mid,below = 1, #t + 1

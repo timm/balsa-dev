@@ -4,7 +4,7 @@ balsa_eg: examples, tests, and replays for balsa
 (c) 2026 Tim Menzies <timm@ieee.org>, MIT license
 usage: luajit balsa_eg.lua [options] [actions]
 
-Options:
+Other options:
   -d --data=-           csv file
   -c --cache=-          fold ids file; "-" = make folds in RAM
   -m --m=5              xval repeats
@@ -24,19 +24,17 @@ if setfenv then setfenv(1,_ENV) end
 
 local fmt = string.format
 
-_ENV.help = b.help .. "\n" .. help
+-- Help = eg's banner, balsa's options, then eg's own options.
+local head, rest = help:match("^(.-\n\n)(.*)$")
+_ENV.help = head .. b.help:match("\n\n(.*)$") .. "\n" .. rest
 for k, v in pairs(settings(help)) do the[k] = v end
 
--- eg remembers the order its entries are written in.
-ORDER = {}
-eg = setmetatable({},{__newindex = function(t,k,fn)
-  ORDER[#ORDER + 1] = k
-  rawset(t,k,fn) end})
+eg = {}     -- every action and test, by its command-line name
 
 -- Flags first (-b 8 sets the.bins), then actions (eg[s] gets the
 -- next arg). Short letters come from the help text.
-function cli(t,  short)
-  short = {}
+function cli(t)
+  local short = {}
   for s, k in _ENV.help:gmatch("(%-%a)%s+%-%-(%w+)=") do short[s] = k end
   for j, s in ipairs(t) do
     if short[s] then the[short[s]] = coerce(t[j + 1]) end
@@ -55,19 +53,18 @@ function say(s)  io.write(s,"\n"); io.flush() end
 -- Call fn(set, tb, test, train, ids) for each recorded fold. Tbl keeps
 -- rows last-first, so csv row x is tb.rows[#tb.rows - x].
 function folds(dat,dir,fn)
-  local name,tb,f,ids,n,test,train,held,row
+  local name,tb,s,ids,n,test,train,held
   for line in io.lines(dat) do
     if line:sub(1,1) ~= "#" then
-      f, ids = line:match("^(.-)|.-|.-|(.-)%s*$")
-      if f ~= name then
-        name, tb = f, Tbl(csv(dir .. "/" .. f .. ".csv")) end
+      s, ids = line:match("^(.-)|.-|.-|(.-)%s*$")
+      if s ~= name then
+        name, tb = s, Tbl(csv(dir .. "/" .. s .. ".csv")) end
       n, test, train, held = #tb.rows, {}, {}, {}
       for x in ids:gmatch("%d+") do
-        row = tb.rows[n - tonumber(x)]
-        test[#test + 1], held[row] = row, true end
-      for _, r in ipairs(tb.rows) do
-        if not held[r] then train[#train + 1] = r end end
-      fn(f,tb,test,train,ids) end end end
+        held[push(test,tb.rows[n - tonumber(x)])] = true end
+      for _, row in ipairs(tb.rows) do
+        if not held[row] then train[#train + 1] = row end end
+      fn(s,tb,test,train,ids) end end end
 
 function timed(fn)
   local out,secs,t0 = {}, {}
@@ -79,11 +76,11 @@ function timed(fn)
   return out, secs end
 
 function goalcol(tb)  -- the class, else the first goal in the file
-  local col = tb.cols.klass
-  if col then return col end
-  for _, c in ipairs(tb.cols.y) do
-    if not col or c.at < col.at then col = c end end
-  return col end
+  local best = tb.cols.klass
+  if best then return best end
+  for _, col in ipairs(tb.cols.y) do
+    if not best or col.at < best.at then best = col end end
+  return best end
 
 function mean(t)
   local s = 0
@@ -92,8 +89,23 @@ function mean(t)
 
 function mae(want,got)
   local t = {}
-  for j, w in ipairs(want) do t[j] = math.abs(w - got[j]) end
+  for j, v in ipairs(want) do t[j] = math.abs(v - got[j]) end
   return mean(t) end
+
+-- The rows whose y is known, and those y values.
+function known(rows,y)
+  local u,vs = {}, {}
+  for _, row in ipairs(rows) do
+    if y(row) ~= "?" then u[#u + 1], vs[#vs + 1] = row, y(row) end end
+  return u, vs end
+
+-- MAE of a regression forest on test, then of guessing train's mean.
+function regscore(tb,train,test,y)
+  local forest,rows,want,mu = Forest(tb,train,y,Col)
+  rows, want = known(test,y)
+  mu = mean(select(2,known(train,y)))
+  return mae(want,map(rows,function(row) return forest:predict(row) end)),
+         mae(want,map(rows,function() return mu end)) end
 
 function isopt(dat)   -- optimize sets have a "/" in their name
   for line in io.lines(dat) do
@@ -104,23 +116,19 @@ function isopt(dat)   -- optimize sets have a "/" in their name
 -- A fold is a list of test row ids: 0-based, csv file order, header
 -- not counted; train is every other row. Ids come from -c's cache
 -- file when given, else are made here. Either way, the same ids: they
--- use their own generator, so no learner's draws can move them.
-function Rand(seed)
-  return function(n)
-    seed = (16807 * seed) % 2147483647
-    return 1 + math.floor((n or 1) * seed / 2147483647) end end
-
-function xval(size,m,n,seed,  rand,out,u,k,ids)
-  rand, out = Rand(seed), {}
+-- use their own generator (balsa's Rand), so no learner's draws can
+-- move them.
+function xval(size,m,n,seed)
+  local draw,out,u,k,ids = Rand(seed), {}
   for _ = 1, m do
     u = {}
     for j = 1, size do u[j] = j - 1 end
     for j = size, 2, -1 do
-      k = rand(j)
+      k = draw(j)
       u[j], u[k] = u[k], u[j] end
-    for kf = 1, n do
+    for k = 1, n do
       ids = {}
-      for j = kf, size, n do ids[#ids + 1] = u[j] end
+      for j = k, size, n do ids[#ids + 1] = u[j] end
       table.sort(ids)
       out[#out + 1] = ids end end
   return out end
@@ -129,14 +137,14 @@ function xval(size,m,n,seed,  rand,out,u,k,ids)
 function header(size)
   return fmt("#N=%d m=%d n=%d seed=%d",size,the.m,the.n,the.seed) end
 
-function cachelines(size,  u)
-  u = {header(size)}
+function cachelines(size)
+  local u = {header(size)}
   for _, ids in ipairs(xval(size,the.m,the.n,the.seed)) do
     u[#u + 1] = table.concat(ids," ") end
   return u end
 
-function cached(file,size,  out,ok,ids)
-  out = {}
+function cached(file,size)
+  local out,ok,ids = {}
   for line in io.lines(file) do
     if not ok then
       ok = assert(line == header(size),"stale cache: " .. file)
@@ -147,8 +155,8 @@ function cached(file,size,  out,ok,ids)
   return out end
 
 -- raw is csv()'s list: raw[1] the header, raw[x + 2] row id x.
-function splits(raw,  size,all,out,test,train,held)
-  size, out = #raw - 1, {}
+function splits(raw)
+  local size,out,all,test,train,held = #raw - 1, {}
   all = the.cache == "-" and xval(size,the.m,the.n,the.seed)
                          or cached(the.cache,size)
   for _, ids in ipairs(all) do
@@ -165,63 +173,57 @@ eg["-h"] = function()  print(_ENV.help) end
 
 eg["--replay"] = function(dat)
   say("#1:q16 n30 ")
-  folds(dat,root("classify"),function(f,tb,test,train,ids)
+  folds(dat,root("classify"),function(s,tb,test,train,ids)
     local at,y,out,secs = tb.cols.klass.at
     y = function(row) return row.labels[at] end
     out, secs = timed(function()
       return aucs(Forest(tb,train,y):votes(test,y)) end)
-    say(fmt("%s|%.3f %.3f |%.3f %.3f |%s ",f,out[1],out[2],
+    say(fmt("%s|%.3f %.3f |%.3f %.3f |%s ",s,out[1],out[2],
             secs[1],secs[2],ids)) end) end
 
 eg["--regreplay"] = function(dat)
   say("#1:reg n30:reg mean ")
   folds(dat,root(isopt(dat) and "optimize" or "regression"),
-    function(f,tb,test,train,ids)
-      local at,keep,want,ok,base,y,mu,out,secs = goalcol(tb).at,
-                                                 {}, {}, {}, {}
+    function(s,tb,test,train,ids)
+      local at,y,out,secs = goalcol(tb).at
       y = function(row) return row[at] end
-      for _, r in ipairs(test) do
-        if y(r) ~= "?" then
-          keep[#keep + 1], want[#want + 1] = r, y(r) end end
-      for _, r in ipairs(train) do
-        if y(r) ~= "?" then ok[#ok + 1] = y(r) end end
       out, secs = timed(function()
-        local fr,got = Forest(tb,train,y,Col), {}
-        for j, r in ipairs(keep) do got[j] = fr:predict(r) end
-        return mae(want,got) end)
-      mu = mean(ok)
-      for j = 1, #keep do base[j] = mu end
-      say(fmt("%s|%.4g %.4g %.4g |%.3f %.3f |%s ",f,out[1],out[2],
-              mae(want,base),secs[1],secs[2],ids)) end) end
+        return {regscore(tb,train,test,y)} end)
+      say(fmt("%s|%.4g %.4g %.4g |%.3f %.3f |%s ",s,out[1][1],
+              out[2][1],out[1][2],secs[1],secs[2],ids)) end) end
 
 -- Counts rows as csv() does (non-blank lines), without parsing them.
-eg["--makecache"] = function(  n)
-  n = -1
+eg["--makecache"] = function()
+  local n = -1
   for line in io.lines((the.data:gsub("^~",os.getenv("HOME")))) do
     if line:find("%S") then n = n + 1 end end
   for _, line in ipairs(cachelines(n)) do print(line) end end
 
 -- One test, from the default settings and the seed.
-function run(k,  ok,err)
+function run(k)
+  local ok,err
   for key, v in pairs(settings(_ENV.help)) do the[key] = v end
   srand(the.seed)
   ok, err = pcall(eg[k])
   if not ok then print("FAIL " .. k .. " " .. tostring(err)) end
   return ok end
 
-eg["--all"] = function(  fails)
-  fails = 0
-  for j = TESTS, #ORDER do
-    if not run(ORDER[j]) then fails = fails + 1 end end
+eg["--all"] = function()
+  local fails = 0
+  for _, s in ipairs(EGS) do
+    if not run(s) then fails = fails + 1 end end
   print(fails .. " fail(s)")
   os.exit(fails == 0 and 0 or 1) end
 
-TESTS = #ORDER + 1     -- every eg written after this line is a test
+-- Every eg written from here on is a test; EGS keeps their order.
+EGS = {}
+setmetatable(eg,{__newindex = function(t,s,fn)
+  rawset(t,push(EGS,s),fn) end})
 
 -- Test data: made here, from the seed, so tests need no download.
 -- Class is "yes" when A > 50; B and c are noise.
-function fake(n,  rows,a)
-  rows = {{"A","B","c","klass!"}}
+function fake(n)
+  local rows,a = {{"A","B","c","klass!"}}
   for _ = 1, n do
     a = rand(100)
     rows[#rows + 1] = {a, rand(100), rand(2) == 1 and "x" or "y",
@@ -229,19 +231,19 @@ function fake(n,  rows,a)
   return Tbl(rows) end
 
 -- Regression: Y- is about twice A; B is noise.
-function fakereg(n,  rows,a)
-  rows = {{"A","B","Y-"}}
+function fakereg(n)
+  local rows,a = {{"A","B","Y-"}}
   for _ = 1, n do
     a = rand(100)
     rows[#rows + 1] = {a, rand(100), 2 * a + rand(5)} end
   return Tbl(rows) end
 
-function klassof(tb,  at)
-  at = tb.cols.klass.at
+function klassof(tb)
+  local at = tb.cols.klass.at
   return function(row) return row.labels[at] end end
 
-function halves(rows,  u,v)
-  u, v = {}, {}
+function halves(rows)
+  local u,v = {}, {}
   for j, row in ipairs(rows) do push(j % 2 == 0 and u or v,row) end
   return u, v end
 
@@ -251,8 +253,8 @@ eg["--coerce"] = function()
          and coerce("false") == false and coerce("abc") == "abc")
   print("coerce: numbers, booleans, strings") end
 
-eg["--settings"] = function(  u)
-  u = settings("  -x --xx=3  doc\n  -y --yy=false")
+eg["--settings"] = function()
+  local u = settings("  -x --xx=3  doc\n  -y --yy=false")
   assert(u.xx == 3 and u.yy == false)
   print("settings: every --key=value becomes a default") end
 
@@ -260,8 +262,8 @@ eg["--col"] = function()
   assert(Col("Age").isnum and not Col("job").isnum)
   print("col: uppercase first letter = Num, else Sym") end
 
-eg["--num"] = function(  num)
-  num = Num("Age")
+eg["--num"] = function()
+  local num = Num("Age")
   for _, v in ipairs{2,4,4,4,5,5,7,9} do num:add(v) end
   num:add("?")
   assert(num.mu == 5 and math.abs(num:div() - 2.138) < 0.001
@@ -272,16 +274,16 @@ eg["--goal"] = function()
   assert(Num("Price-").goal == 0 and Num("Mpg+").goal == 1)
   print("goal: names ending in - are minimized") end
 
-eg["--norm"] = function(  num)
-  num = Num("A")
+eg["--norm"] = function()
+  local num = Num("A")
   for v = 1, 100 do num:add(v) end
   assert(math.abs(num:norm(num.mu) - .5) < 1e-9
          and num:norm(10) < num:norm(90)
          and num:norm(1e9) == num:norm(1e10))
   print("norm: mean -> 0.5, rising, clipped at 3 sd") end
 
-eg["--numfold"] = function(  a,c,all,u)
-  a, c, all = Num("A"), Num("A"), Num("A")
+eg["--numfold"] = function()
+  local a,c,all,u = Num("A"), Num("A"), Num("A")
   for v = 1, 5  do a:add(v);  all:add(v) end
   for v = 6, 10 do c:add(v);  all:add(v) end
   u = a:fold(c,1,Num("A"))
@@ -290,50 +292,50 @@ eg["--numfold"] = function(  a,c,all,u)
          and math.abs(all:fold(c,-1,Num("A")):div() - a:div()) < 1e-9)
   print("numfold: adding then removing a summary is exact") end
 
-eg["--numlabels"] = function(  num,rows)
-  num, rows = Num("A",1), {}
+eg["--numlabels"] = function()
+  local num,rows = Num("A",1), {}
   for v = 1, 100 do rows[v] = {v} end
   num.labels = num:labels_for(4,rows)
   assert(#num.labels == 4 and num:label(1) == 1
          and num:label(100) == 4 and num:label(30) <= num:label(70))
   print("numlabels: 4 bins, labels rise with values") end
 
-eg["--sym"] = function(  sym)
-  sym = Sym("job")
+eg["--sym"] = function()
+  local sym = Sym("job")
   for _, v in ipairs{"a","a","b","b","?"} do sym:add(v) end
   assert(sym.n == 4 and math.abs(sym:div() - 1) < 1e-9)
   print("sym: two equal values = 1 bit") end
 
-eg["--symlabels"] = function(  sym)
-  sym = Sym("job")
+eg["--symlabels"] = function()
+  local sym = Sym("job")
   for _, v in ipairs{"a","b","b","c","c","c"} do sym:add(v) end
   sym.labels = sym:labels_for(3)
   assert(sym.labels[1] == "c" and sym.labels[2] == "b"
          and sym:label("a") == 3 and sym:label("zz") == 3)
   print("symlabels: commonest first; the rest share one label") end
 
-eg["--ys"] = function(  ys,u)
-  ys = Ys(2)
+eg["--ys"] = function()
+  local ys,u = Ys(2)
   for _, v in ipairs{1,1,2,2} do ys:add(v) end
   u = ys:fold(ys,-1,Ys(2))
   assert(ys:mid() == 1 and math.abs(ys:div() - 1) < 1e-9 and u.n == 0)
   print("ys: class counts, entropy in bits, fold out to empty") end
 
-eg["--cols"] = function(  c)
-  c = Cols{"Age","job","Price-","Mpg+","idX","klass!"}
+eg["--cols"] = function()
+  local c = Cols{"Age","job","Price-","Mpg+","idX","klass!"}
   assert(#c.x == 2 and #c.y == 3 and c.klass.txt == "klass!"
          and c.all[3].isnum and not c.all[2].isnum)
   print("cols: x, y, class, and X skipped") end
 
-eg["--tbl"] = function(  tb,row)
-  tb = Tbl{{"A","job"},{1,"a"},{"?","b"},{3,"?"}}
+eg["--tbl"] = function()
+  local tb,row = Tbl{{"A","job"},{1,"a"},{"?","b"},{3,"?"}}
   row = tb.rows[2]                         -- Tbl keeps rows last-first
   assert(#tb.rows == 3 and tb.cols.all[1].n == 2
          and row.labels[1] == -1)
   print("tbl: rows in, columns summarized, ? labelled -1") end
 
-eg["--disty"] = function(  tb,good,bad)
-  tb = Tbl{{"Price-","Mpg+"},{10,40},{50,20},{30,30}}
+eg["--disty"] = function()
+  local tb,good,bad = Tbl{{"Price-","Mpg+"},{10,40},{50,20},{30,30}}
   for _, row in ipairs(tb.rows) do
     if row[1] == 10 then good = row end
     if row[1] == 50 then bad = row end end
@@ -341,23 +343,23 @@ eg["--disty"] = function(  tb,good,bad)
   print(fmt("disty: cheap+fast %.2f < dear+slow %.2f",
             tb:disty(good),tb:disty(bad))) end
 
-eg["--split"] = function(  tb,col,yes,no)
-  tb = fake(100)
+eg["--split"] = function()
+  local tb,col,yes,no = fake(100)
   col = tb.cols.all[1]
   yes, no = col:split(2,tb.rows)
   assert(#yes + #no == 100 and #yes > 0 and #no > 0)
   print(fmt("split: %d left, %d right, none lost",#yes,#no)) end
 
-eg["--bestcut"] = function(  tb,y,col)
-  tb = fake(200)
+eg["--bestcut"] = function()
+  local tb,y,col = fake(200)
   y = klassof(tb)
   col = best_cut(tb.cols.x,tb.rows,map(tb.rows,y),
                  function() return Ys(tb.nk) end,nil,2)
   assert(col.txt == "A")
   print("bestcut: picks the one column that matters") end
 
-eg["--tree"] = function(  tb,y,tree,wrong)
-  tb = fake(200)
+eg["--tree"] = function()
+  local tb,y,tree,wrong = fake(200)
   y = klassof(tb)
   tree = Tree(tb.rows,y,tb.cols.x,function() return Ys(tb.nk) end,
               nil,2,30)
@@ -367,47 +369,44 @@ eg["--tree"] = function(  tb,y,tree,wrong)
   assert(wrong <= 4)
   print(fmt("tree: fits its own data, %d of 200 wrong",wrong)) end
 
-eg["--capped"] = function(  tb,y,kept,n)
-  tb = fake(200)
+eg["--capped"] = function()
+  local tb,y,kept,n = fake(200)
   y = klassof(tb)
   kept, n = capped(tb.rows,y,10,tb.nk), {0,0}
   for _, row in ipairs(kept) do n[y(row)] = n[y(row)] + 1 end
   assert(n[1] == 10 and n[2] == 10)
   print("capped: at most 10 rows per class") end
 
-eg["--vote"] = function(  tb,y,fr,worst,s)
-  tb = fake(100)
+eg["--vote"] = function()
+  local tb,y,forest,worst,s = fake(100)
   y = klassof(tb)
-  fr, worst = Forest(tb,tb.rows,y), 0
+  forest, worst = Forest(tb,tb.rows,y), 0
   for _, row in ipairs(tb.rows) do
     s = 0
-    for _, p in ipairs(fr:vote(row)) do s = s + p end
+    for _, p in ipairs(forest:vote(row)) do s = s + p end
     worst = math.max(worst,math.abs(s - 1)) end
   assert(worst < 1e-9)
   print("vote: on every row, class shares sum to 1") end
 
-eg["--forest"] = function(  tb,y,train,test,a)
-  tb = fake(400)
+eg["--forest"] = function()
+  local tb,y,train,test,a = fake(400)
   y = klassof(tb)
   train, test = halves(tb.rows)
   a = aucs(Forest(tb,train,y):votes(test,y))
   assert(a > 95)
   print(fmt("forest: AUC %.1f on held-out rows",a)) end
 
-eg["--predict"] = function(  tb,at,y,train,test,fr,got,base,mu)
-  tb = fakereg(400)
+eg["--predict"] = function()
+  local tb,at,y,train,test,got,base = fakereg(400)
   at = tb.cols.y[1].at
   y = function(row) return row[at] end
   train, test = halves(tb.rows)
-  fr = Forest(tb,train,y,Col)
-  mu = mean(map(train,y))
-  got  = mae(map(test,y),map(test,function(r) return fr:predict(r) end))
-  base = mae(map(test,y),map(test,function() return mu end))
+  got, base = regscore(tb,train,test,y)
   assert(got < base / 4)
   print(fmt("predict: MAE %.1f vs %.1f for the mean",got,base)) end
 
-eg["--csv"] = function(  f,file,rows)
-  f = os.tmpname()
+eg["--csv"] = function()
+  local f,file,rows = os.tmpname()
   file = io.open(f,"w")
   file:write("A, job\r\n 1, a\n\n?,b \n")
   file:close()
@@ -422,13 +421,15 @@ eg["--auc"] = function()
          and auc({1},{1}) == .5)
   print("auc: 1 perfect, 0 reversed, .5 for ties") end
 
-eg["--rand"] = function(  a,c)
+eg["--rand"] = function()
+  local a,c
   srand(7); a = {rand(100),rand(100),rand(100)}
   srand(7); c = {rand(100),rand(100),rand(100)}
   assert(a[1] == c[1] and a[2] == c[2] and a[3] == c[3])
   print("rand: one seed, one sequence") end
 
-eg["--shuffle"] = function(  t,u,seen)
+eg["--shuffle"] = function()
+  local t,u,seen
   t, seen = {}, {}
   for j = 1, 50 do t[j] = j end
   u = shuffle(t)
@@ -436,30 +437,30 @@ eg["--shuffle"] = function(  t,u,seen)
   assert(#u == 50 and #seen == 50 and t[1] == 1)
   print("shuffle: a new permutation; the input is untouched") end
 
-eg["--bisect"] = function(  t)
-  t = {10,20,20,30}
+eg["--bisect"] = function()
+  local t = {10,20,20,30}
   assert(bisect(t,20) == 1 and bisect(t,20,true) == 3
          and bisect(t,5) == 0 and bisect(t,99) == 4)
   print("bisect: values below, or at-or-below, v") end
 
 -- Tests of this file's own folds ----------------------------------------
-eg["--xval"] = function(  all,seen)
-  all, seen = xval(10,5,2,1), {}
+eg["--xval"] = function()
+  local all,seen = xval(10,5,2,1), {}
   for _, ids in ipairs(all) do
     for _, x in ipairs(ids) do seen[x] = (seen[x] or 0) + 1 end end
   for x = 0, 9 do assert(seen[x] == 5) end
   assert(#all == 10 and #all[1] == 5)
   print("xval: 5x2 = 10 folds; each row tested once per repeat") end
 
-eg["--private"] = function(  a,c)
-  a = table.concat(xval(20,1,2,the.seed)[1]," ")
+eg["--private"] = function()
+  local a,c = table.concat(xval(20,1,2,the.seed)[1]," ")
   for _ = 1, 99 do rand() end
   c = table.concat(xval(20,1,2,the.seed)[1]," ")
   assert(a == c and a ~= table.concat(xval(20,1,2,7)[1]," "))
   print("private: learner draws never move the folds") end
 
-eg["--cache"] = function(  f,file,got,want,ok)
-  f = os.tmpname()
+eg["--cache"] = function()
+  local f,file,got,want,ok = os.tmpname()
   file = io.open(f,"w")
   file:write(table.concat(cachelines(30),"\n"),"\n")
   file:close()
@@ -470,8 +471,8 @@ eg["--cache"] = function(  f,file,got,want,ok)
                         == table.concat(want[3]," ") and not ok)
   print("cache: file and RAM agree; a stale header fails") end
 
-eg["--splits"] = function(  raw,n)
-  raw = {{"A"}}
+eg["--splits"] = function()
+  local raw,n = {{"A"}}
   for v = 1, 20 do raw[#raw + 1] = {v} end
   for _, fold in ipairs(splits(raw)) do
     n = {}
@@ -479,6 +480,7 @@ eg["--splits"] = function(  raw,n)
       for _, row in ipairs(rows) do n[row] = (n[row] or 0) + 1 end end
     for j = 2, #raw do assert(n[raw[j]] == 1) end end
   print("splits: every row in train or test, never both") end
+
 
 if arg and arg[0] and arg[0]:match("balsa_eg") then cli(arg) end
 return _ENV
