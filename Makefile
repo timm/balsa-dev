@@ -71,24 +71,22 @@ out/balsa/%.txt: $(Moot)/%.csv cache/%.ids balsa.lua balsa_eg.lua
 	mkdir -p $(@D)
 	$(LUA) balsa_eg.lua $(Folds) -d $< -c cache/$*.ids --run > $@
 
-docs: ## render tree.py + tree_eg.py 3-col into ../tree/docs
-	mkdir -p $(HOME)/gh/tree/docs
-	python3 hi.py 3 tree.py tree_eg.py > $(HOME)/gh/tree/docs/index.html
+Rock ?= $(HOME)/gh/balsa
 
-html: docs ## render the docs, then open them in the browser
-	open $(HOME)/gh/tree/docs/index.html
-
-look: ## render balsa.lua + balsa_eg.lua 3-col into docs/balsa.html, open it
+docs: ## render balsa.lua + balsa_eg.lua 3-col into docs/balsa.html
 	mkdir -p docs
 	python3 hi.py 3 balsa.lua balsa_eg.lua > docs/balsa.html
+
+look: docs ## render the docs, then open them in the browser
 	open docs/balsa.html 2>/dev/null || xdg-open docs/balsa.html
 
-package: docs ## copy the learner into ../tree
-	cp tree.py $(HOME)/gh/tree/
-	cd $(HOME)/gh/tree && \
-	  echo "tree.py  $$(shasum -a1 tree.py | cut -c1-12)  $$(wc -l < tree.py) lines" && \
-	  git status --short
-	echo "now: cd ~/gh/tree && git commit -am ... && git push"
+package: docs ## copy the shipped Lua + docs into the rock repo (Rock=)
+	cp balsa.lua balsa_eg.lua CONTRIBUTE.md $(Rock)/
+	mkdir -p $(Rock)/docs && cp docs/balsa.html $(Rock)/docs/index.html
+	cd $(Rock) && for f in balsa.lua balsa_eg.lua; do \
+	  echo "$$f  $$(shasum -a1 $$f | cut -c1-12)  $$(wc -l < $$f) lines"; \
+	  done && git status --short
+	echo "now: cd $(Rock) && make test && git commit -am ... && git push"
 
 # The paper's checkout; its name differs per machine. Set it in the
 # environment (export Paper=...) or on the line (make reg Paper=...).
