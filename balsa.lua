@@ -1,6 +1,6 @@
 -- vim: set ts=2 sw=2 sts=2 et cc=75:
 local help = [[
-balsa: csv data, bins, decision trees, forests, and AUC
+balsa: csv data, bins, decision trees, forests, active learning
 (c) 2026 Tim Menzies <timm@ieee.org>, MIT license
 
 Base options:
@@ -465,28 +465,6 @@ function csv(file)
         push(row,thing(cell)) end
       push(rows,row) end end
   return rows end
-
--- Scoring.
-function auc(pos,neg)
-  local s = 0
-  if #pos == 0 or #neg == 0 then return nil end
-  table.sort(neg)
-  for _, p in ipairs(pos) do
-    s = s + ((bisect(neg,p) + bisect(neg,p,true)) / 2) end
-  return s / (#pos * #neg) end
-
-function aucs(wps)
-  local n,sum,pos,neg,scores,a = 0, 0
-  for c = 1, #wps[1][2] do
-    pos, neg = {}, {}
-    for _, wp in ipairs(wps) do
-      scores = wp[1] == c and pos or neg
-      push(scores,wp[2][c]) end
-    a = auc(pos,neg)
-    if a then
-      n = n + #pos
-      sum = sum + #pos * a end end
-  return 100 * sum / max(n,1) end
 
 -- Random numbers (Park-Miller: one seed, one answer, any interpreter).
 -- Rand(seed) is a private generator; rand is the shared one.

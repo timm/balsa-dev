@@ -35,8 +35,9 @@ Next:
   `balsa.lua` gained `TBL.add`/`mids`, `SYM.mid`, the `NUM.add` guard,
   `gap`, `distx`, `acquire`, `byKnn` and their knobs. All 1,794
   replay scores and 16 active arms byte-identical before/after.
-- [ ] **Eval in eg.** `auc`/`aucs` move from `balsa.lua` to
-  `balsa_eg.lua`; add a per-class confusion matrix (pd, pf, prec).
+- [x] **Eval in eg.** `auc`/`aucs` now in `balsa_eg.lua`; new
+  `confusion(wps)`: per class pd, pf, prec (0..100). Not yet in
+  `--run`'s output lines.
 - [ ] **Quick start for new users.** A few small data sets shipped in
   `data/` so `make test` needs no download; `make data` shallow-clones
   moot at a pinned commit; `.gitattributes` with `eol=lf`; README

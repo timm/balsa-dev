@@ -78,6 +78,51 @@ function regscore(tb,train,test,y)
   return mae(want,map(rows,function(row) return forest:predict(row) end)),
          mae(want,map(rows,function() return mu end)) end
 
+-- Scoring ---------------------------------------------------------------
+-- auc: how often a positive outscores a negative (ties count half).
+function auc(pos,neg)
+  local s = 0
+  if #pos == 0 or #neg == 0 then return nil end
+  table.sort(neg)
+  for _, p in ipairs(pos) do
+    s = s + ((bisect(neg,p) + bisect(neg,p,true)) / 2) end
+  return s / (#pos * #neg) end
+
+-- wps: {want, {share per class}} per row. One auc per class (that class
+-- vs the rest), weighted by its rows, 0..100.
+function aucs(wps)
+  local n,sum,pos,neg,scores,a = 0, 0
+  for c = 1, #wps[1][2] do
+    pos, neg = {}, {}
+    for _, wp in ipairs(wps) do
+      scores = wp[1] == c and pos or neg
+      push(scores,wp[2][c]) end
+    a = auc(pos,neg)
+    if a then
+      n = n + #pos
+      sum = sum + #pos * a end end
+  return 100 * sum / math.max(n,1) end
+
+-- Per class: pd (recall), pf (false alarms), prec, from each row's
+-- top vote. Returns {[c] = {pd=, pf=, prec=, n=}}; 0..100.
+function confusion(wps)
+  local nk,out,got,best,tp,fn,fp,tn = #wps[1][2], {}
+  got = map(wps,function(wp)
+    best = 1
+    for c = 2, nk do if wp[2][c] > wp[2][best] then best = c end end
+    return best end)
+  for c = 1, nk do
+    tp, fn, fp, tn = 0, 0, 0, 0
+    for j, wp in ipairs(wps) do
+      if wp[1] == c then
+        if got[j] == c then tp = tp + 1 else fn = fn + 1 end
+      elseif got[j] == c then fp = fp + 1 else tn = tn + 1 end end
+    out[c] = {n = tp + fn,
+              pd   = 100 * tp / math.max(1,tp + fn),
+              pf   = 100 * fp / math.max(1,fp + tn),
+              prec = 100 * tp / math.max(1,tp + fp)} end
+  return out end
+
 -- Folds -----------------------------------------------------------------
 -- A fold is a list of test row ids: 0-based, csv file order, header
 -- not counted; train is every other row. Ids come from -c's cache
@@ -422,6 +467,15 @@ eg["--auc"] = function()
   assert(auc({3,4},{1,2}) == 1 and auc({1,2},{3,4}) == 0
          and auc({1},{1}) == .5)
   print("auc: 1 perfect, 0 reversed, .5 for ties") end
+
+eg["--confusion"] = function()
+  local u = confusion{{1,{.9,.1}},{1,{.8,.2}},{1,{.3,.7}},
+                      {2,{.2,.8}},{2,{.6,.4}}}
+  assert(u[1].n == 3 and math.abs(u[1].pd - 200/3) < 1e-9
+         and u[1].pf == 50 and math.abs(u[1].prec - 200/3) < 1e-9
+         and u[2].pd == 50 and math.abs(u[2].pf - 100/3) < 1e-9)
+  print(fmt("confusion: class 1 pd %.0f pf %.0f prec %.0f",
+            u[1].pd,u[1].pf,u[1].prec)) end
 
 eg["--rand"] = function()
   local a,c
