@@ -1,7 +1,7 @@
 #!/usr/bin/env python3 -B
 """tabicl: TabICL on balsa's cached folds, one line per fold.
-usage: python3 -B rivals/tabicl.py set.csv cache/set.ids > out/tabicl/set.txt
-Same x encoding and secs accounting as rivals/lgbm.py. Heavy: one fold
+usage: python3 -B rivals/tabicl_rig.py set.csv cache/set.ids > out/tabicl/set.txt
+Same x encoding and secs accounting as rivals/lgbm_rig.py. Heavy: one fold
 of a 12,000-row set peaked at 9.4GB, so run few at a time (make J=2).
 Env: DEVICE (cpu), TABICL_TIMEOUT secs per fold (900; a timed-out
 fold prints nothing), TABICL_CAP rows (20000; bigger sets are skipped,
@@ -10,7 +10,6 @@ without tabicl; the paper's numbers came from tabicl3.py/tabicl_reg.py."""
 import os, sys, signal, warnings
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import folds as F
-from lgbm import matrix
 warnings.filterwarnings("ignore")
 
 Device  = os.getenv("DEVICE", "cpu")
@@ -27,7 +26,7 @@ def main(csv, cache):
     return
   from tabicl import TabICLClassifier, TabICLRegressor
   k, task = F.goal(head)
-  X, _ = matrix(head, data, k)
+  X, _ = F.matrix(head, data, k)
   y = [r[k] for r in data]
   if task == "reg": y = [v if v == "?" else float(v) for v in y]
   okset = {i for i in range(len(y)) if y[i] != "?"}

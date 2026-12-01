@@ -29,11 +29,13 @@ Next:
   `.DELETE_ON_ERROR`, `-k`. All 120 classify sets: 88 s wall, 10 jobs.
   Caveat: make 3.81 sees one-second timestamps.
 - [x] **Python side.** `rivals/folds.py` reads `cache/<set>.ids`
-  (stale N fails), mirrors balsa's csv, aucs, mae and line format.
-  `rivals/lgbm.py` uses it (diabetes 79.66 vs the paper's 79.6);
-  `rivals/tabicl.py` likewise but UNTESTED (no tabicl on this
-  machine). `rivals/rivals.mk` holds their rules;
-  `make run Learners="balsa lgbm"`.
+  (stale N fails), mirrors balsa's csv, aucs, mae, line format, and
+  holds the x encoding (`matrix`, numpy only). `rivals/lgbm_rig.py`
+  (diabetes 79.66; paper 79.6) and `rivals/tabicl_rig.py` (diabetes
+  83.92; paper 83.9; 4.5 s/fold) use it. `make rivals-install` builds
+  the venv; `make run Learners="balsa lgbm tabicl"`. Never import
+  lightgbm and tabicl in one process: two OpenMPs, silent death on
+  macOS. Rigs are `*_rig.py` so `tabicl.py` can't shadow the package.
 - [x] **Three-file split.** `balsa_paper.lua` holds `--replay`,
   `--regreplay` and `--optimize` (was `active.lua`, now removed);
   `balsa.lua` gained `TBL.add`/`mids`, `SYM.mid`, the `NUM.add` guard,

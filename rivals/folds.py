@@ -73,4 +73,20 @@ def aucs(wps):
 def mae(want, got):
   return sum(abs(w - g) for w, g in zip(want, got)) / max(1, len(want))
 
+def matrix(head, data, k):
+  """x matrix (nums float, syms category codes), and the category cols.
+  numpy only: lightgbm and torch each bring their own OpenMP, and
+  importing both in one process kills it silently on macOS."""
+  import numpy as np
+  xs = [i for i, h in enumerate(head)
+        if i != k and h[-1] not in "X+-!"]
+  def col(i):
+    vs = [r[i] for r in data]
+    if head[i][0].isupper():
+      return [np.nan if v == "?" else float(v) for v in vs]
+    codes = {v: j for j, v in enumerate(sorted(set(vs) - {"?"}))}
+    return [codes.get(v, np.nan) for v in vs]
+  cats = [j for j, i in enumerate(xs) if not head[i][0].isupper()]
+  return np.array([col(i) for i in xs]).T, cats
+
 clock = time.process_time   # CPU seconds, like Lua's os.clock

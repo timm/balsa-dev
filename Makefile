@@ -11,7 +11,7 @@ Tmp  ?= $(HOME)/tmp/balsa-dev
 Here := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 
 help: ## show this help
-	grep -E '^[a-z.%/]+:.*##' Makefile | sed 's/:.*## /\t/'
+	grep -hE '^[a-z.%/-]+:.*##' $(MAKEFILE_LIST) | sed 's/:.*## /\t/'
 
 msg ?= saving
 
