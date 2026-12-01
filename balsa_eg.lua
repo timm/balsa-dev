@@ -352,6 +352,16 @@ eg["--tbl"] = function()
          and row.labels[1] == -1)
   print("tbl: rows in, columns summarized, ? labelled -1") end
 
+eg["--tbladd"] = function()
+  local tb,row,before,after = Tbl{{"A","job"},{1,"a"},{3,"b"}}
+  row = tb:add({5,"b"})
+  before = #tb.rows == 3 and tb.cols.all[1].mu == 3
+           and tb:mids()[2] == "b"
+  tb:add(row,-1)
+  after = #tb.rows == 2 and tb.cols.all[1].mu == 2 and tb._mids == nil
+  assert(before and after)
+  print("tbladd: add then remove a row; mids recomputed") end
+
 eg["--disty"] = function()
   local tb,good,bad = Tbl{{"Price-","Mpg+"},{10,40},{50,20},{30,30}}
   for _, row in ipairs(tb.rows) do
@@ -423,15 +433,6 @@ eg["--predict"] = function()
   assert(got < base / 4)
   print(fmt("predict: MAE %.1f vs %.1f for the mean",got,base)) end
 
-eg["--tbladd"] = function()
-  local tb,row = Tbl{{"A","job"},{1,"a"},{3,"b"}}
-  row = tb:add({5,"b"})
-  assert(#tb.rows == 3 and tb.cols.all[1].mu == 3
-         and tb:mids()[2] == "b")
-  tb:add(row,-1)
-  assert(#tb.rows == 2 and tb.cols.all[1].mu == 2 and tb._mids == nil)
-  print("tbladd: add then remove a row; mids recomputed") end
-
 eg["--distx"] = function()
   local tb,a,c,z = fake(100)
   a, c, z = {1,0,"x"}, {2,0,"x"}, {100,100,"y"}
@@ -447,8 +448,8 @@ eg["--acquire"] = function()
   y = function(r) return tb:disty(r) end
   both, best, rest = acquire(tb,y,4,30,true)
   assert(#both.rows == 30 and #best.rows + #rest.rows == 30
-         and #best.rows == math.floor(30 ^ the.bexp))
-  assert(mean(map(best.rows,y)) < mean(map(rest.rows,y)))
+         and #best.rows == math.floor(30 ^ the.bexp)
+         and mean(map(best.rows,y)) < mean(map(rest.rows,y)))
   print(fmt("acquire: 30 labels; best's %d rows beat rest on average",
             #best.rows)) end
 
@@ -462,20 +463,6 @@ eg["--csv"] = function()
   assert(#rows == 3 and rows[1][2] == "job" and rows[2][1] == 1
          and rows[3][1] == "?" and rows[3][2] == "b")
   print("csv: trims, skips blanks, numbers become numbers") end
-
-eg["--auc"] = function()
-  assert(auc({3,4},{1,2}) == 1 and auc({1,2},{3,4}) == 0
-         and auc({1},{1}) == .5)
-  print("auc: 1 perfect, 0 reversed, .5 for ties") end
-
-eg["--confusion"] = function()
-  local u = confusion{{1,{.9,.1}},{1,{.8,.2}},{1,{.3,.7}},
-                      {2,{.2,.8}},{2,{.6,.4}}}
-  assert(u[1].n == 3 and math.abs(u[1].pd - 200/3) < 1e-9
-         and u[1].pf == 50 and math.abs(u[1].prec - 200/3) < 1e-9
-         and u[2].pd == 50 and math.abs(u[2].pf - 100/3) < 1e-9)
-  print(fmt("confusion: class 1 pd %.0f pf %.0f prec %.0f",
-            u[1].pd,u[1].pf,u[1].prec)) end
 
 eg["--rand"] = function()
   local a,c
@@ -499,13 +486,27 @@ eg["--bisect"] = function()
          and bisect(t,5) == 0 and bisect(t,99) == 4)
   print("bisect: values below, or at-or-below, v") end
 
--- Tests of this file's own folds ----------------------------------------
+-- Tests of this file's own scoring and folds -----------------------------
+eg["--auc"] = function()
+  assert(auc({3,4},{1,2}) == 1 and auc({1,2},{3,4}) == 0
+         and auc({1},{1}) == .5)
+  print("auc: 1 perfect, 0 reversed, .5 for ties") end
+
+eg["--confusion"] = function()
+  local u = confusion{{1,{.9,.1}},{1,{.8,.2}},{1,{.3,.7}},
+                      {2,{.2,.8}},{2,{.6,.4}}}
+  assert(u[1].n == 3 and math.abs(u[1].pd - 200/3) < 1e-9
+         and u[1].pf == 50 and math.abs(u[1].prec - 200/3) < 1e-9
+         and u[2].pd == 50 and math.abs(u[2].pf - 100/3) < 1e-9)
+  print(fmt("confusion: class 1 pd %.0f pf %.0f prec %.0f",
+            u[1].pd,u[1].pf,u[1].prec)) end
+
 eg["--xval"] = function()
-  local all,seen = xval(10,5,2,1), {}
+  local all,seen,ok = xval(10,5,2,1), {}, true
   for _, ids in ipairs(all) do
     for _, x in ipairs(ids) do seen[x] = (seen[x] or 0) + 1 end end
-  for x = 0, 9 do assert(seen[x] == 5) end
-  assert(#all == 10 and #all[1] == 5)
+  for x = 0, 9 do ok = ok and seen[x] == 5 end
+  assert(ok and #all == 10 and #all[1] == 5)
   print("xval: 5x2 = 10 folds; each row tested once per repeat") end
 
 eg["--private"] = function()

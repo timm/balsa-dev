@@ -151,7 +151,10 @@ runs string patterns in `Col`. Its replay rig was not kept, so
    (tree_eg) to the standard of the learner itself; bring all the Lua
    up to the CONTRIBUTE principles.
    PARTLY DONE 2026-11-30: LightGBM/TabICL rules in rivals/rivals.mk.
-   Still open: balsa_eg cleanup; CONTRIBUTE pass over all Lua.
+   DONE 2026-11-30: CONTRIBUTE pass over balsa.lua, balsa_eg.lua,
+   balsa_paper.lua (75 cols, one assert per test, tests in source
+   order, `label` -> `ask` so `label` keeps its one meaning). All
+   replays byte-identical under luajit and lua.
 
 3. **Paper refs still broken** (pre-existing): `fig:loc` (price.tex,
    from price.py; sesoi.py too) and `tab:regfolds` (regression.tex,

@@ -412,7 +412,7 @@ function distx(tb,row,point)                -- Minkowski over tb's x cols
     n = n + 1 end
   return (d / max(n,1)) ^ (1 / the.p) end
 
-function label(both,best,rest,row,y)
+function ask(both,best,rest,row,y)       -- label row; best keeps top
   local worst
   both:add(best:add(row))
   while #best.rows > floor((#both.rows) ^ the.bexp) do
@@ -428,7 +428,7 @@ function acquire(tb,y,warm,budget,smart)
   head = {tb.cols.names}
   both, best, rest = Tbl(head), Tbl(head), Tbl(head)
   for _ = 1, warm do
-    label(both,best,rest,table.remove(pool),y) end
+    ask(both,best,rest,table.remove(pool),y) end
   while #both.rows < budget and #pool > 0 do
     if smart then                           -- key each row once
       bm, rm = best:mids(), rest:mids()
@@ -436,7 +436,7 @@ function acquire(tb,y,warm,budget,smart)
         return {distx(both,r,rm) - distx(both,r,bm), r} end)
       table.sort(dec,function(p,q) return p[1] < q[1] end)
       for j, pr in ipairs(dec) do pool[j] = pr[2] end end
-    label(both,best,rest,table.remove(pool),y) end
+    ask(both,best,rest,table.remove(pool),y) end
   return both, best, rest end
 
 -- A key over test rows: the disty of the nearest labelled row.
