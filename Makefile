@@ -36,10 +36,18 @@ Csvs  := $(wildcard $(Moot)/$(Task)/*.csv $(Moot)/$(Task)/*/*.csv)
 Sets  ?= $(Csvs:$(Moot)/%.csv=%)
 
 .DELETE_ON_ERROR:
-.PHONY: test cache run FORCE
+.PHONY: test demo cache run FORCE
 
 test: ## balsa's tests, under luajit and lua
 	luajit balsa_eg.lua --all && lua balsa_eg.lua --all
+
+Demo ?= $(Moot)/classify/diabetes.csv
+
+demo: ## balsa (1 tree, 30 trees) on 5x2 folds of Demo=file.csv, mean auc
+	$(LUA) balsa_eg.lua -d $(Demo) --run | awk '\
+	  {n[$$1]++; v[$$1]+=$$7; s[$$1]+=$$8; m=$$6} \
+	  END {for (k in n) printf "%-8s %s %6.2f  %.3fs/fold  (%d folds)\n", \
+	         k, m, v[k]/n[k], s[k]/n[k], n[k]}' | sort
 
 cache: $(Sets:%=cache/%.ids) ## fold ids for every set in Task
 
