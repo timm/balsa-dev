@@ -35,7 +35,10 @@ package: docs ## copy the learner into ../tree
 	  git status --short
 	echo "now: cd ~/gh/tree && git commit -am ... && git push"
 
-Paper := $(HOME)/gh/jssclose
+# The paper's checkout; its name differs per machine. Set it in the
+# environment (export Paper=...) or on the line (make reg Paper=...).
+Paper ?= $(HOME)/gh/jssclose
+export Paper
 Reg   := MOOTREG=$(HOME)/gits/moot
 
 allfigs: ## the two overview figures: whole corpus, one axis, no groups

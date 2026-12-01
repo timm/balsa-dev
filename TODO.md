@@ -129,6 +129,8 @@ runs string patterns in `Col`. Its replay rig was not kept, so
    beats the optimized pypy by 2.1x (cls) and 1.6x (reg).  The
    headline stands with a smaller margin.  Full-corpus pass still
    open; small sets flatter luajit.
+   DROPPED 2026-11-30: tree_fast.py moved to attic/; tree.py is
+   the only Python learner.
 
 2. **Packaging for others.** Split the LightGBM and TabICL harness
    rules into their own Makefile include files; clean up balsa_eg

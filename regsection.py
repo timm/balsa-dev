@@ -40,7 +40,7 @@ def main():
             D[r["data"]].append(r); bag.add(r["data"])
     G   = regtab.groups(sorted(A), sorted(B))
     ran = {s for s in D if regtab.vals(D, s, "tabicl")}
-    skip = sorted(set(D) - ran, key=n_rows)
+    skip = sorted(set(D) - ran, key=lambda s: (n_rows(s), s))  # ties: by name
     N = {s: n_rows(s) for s in D}
 
     # ---- the mean / ranked-best table -------------------------------
@@ -96,8 +96,8 @@ def main():
     src_ = open("tree.py").read()
     cap  = int(re.search(r"\bcap=(\d+)", src_).group(1))
     rcap = int(re.search(r"\brcap=(\d+)", src_).group(1))
-    cls_ = open(os.path.expanduser(
-      "~/gh/jssclose/clsvar.tex")).read()
+    cls_ = open(os.path.join(os.path.expanduser(
+      os.environ.get("Paper", "~/gh/jssclose")), "clsvar.tex")).read()
     m_ = re.search(r"all sets & \d+ & (\d+) & (\d+)", cls_)
     dCls, mCls = m_.group(1), m_.group(2)
     loc = sum(1 for l in open("tree.py") if not re.match(r"^\s*(#.*)?$", l))
