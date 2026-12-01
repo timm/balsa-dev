@@ -23,7 +23,7 @@ genrun: ## old way: 5x2 classification over 39 sets (pypy3) -> a dat
 
 #-- harness: every learner, the same folds, sets in parallel -------
 # make cache   one fold-ids file per set   -> cache/<Task>/<set>.ids
-# make run     balsa on every set, J jobs  -> out/balsa/<Task>/<set>.txt
+# make run     Learners= on every set, J jobs -> out/<learner>/<Task>/<set>.txt
 # Task=classify|regression|optimize; Sets="classify/diabetes ..." to
 # pick a few. Every out/ line: learner task set rep fold metric value
 # secs.
@@ -51,8 +51,10 @@ demo: ## balsa (1 tree, 30 trees) on 5x2 folds of Demo=file.csv, mean auc
 
 cache: $(Sets:%=cache/%.ids) ## fold ids for every set in Task
 
-run: ## balsa on every set in Task, J at a time
-	$(MAKE) -k -j$(J) $(Sets:%=out/balsa/%.txt)
+Learners ?= balsa
+
+run: ## Learners= (balsa lgbm tabicl) on every set in Task, J at a time
+	$(MAKE) -k -j$(J) $(foreach l,$(Learners),$(Sets:%=out/$(l)/%.txt))
 
 # cache/.folds holds the fold settings, rewritten only when they
 # change, so a new Folds= remakes every cache file (and then every
@@ -70,6 +72,8 @@ cache/%.ids: $(Moot)/%.csv balsa_eg.lua cache/.folds
 out/balsa/%.txt: $(Moot)/%.csv cache/%.ids balsa.lua balsa_eg.lua
 	mkdir -p $(@D)
 	$(LUA) balsa_eg.lua $(Folds) -d $< -c cache/$*.ids --run > $@
+
+include rivals/rivals.mk
 
 Rock ?= $(HOME)/gh/balsa
 

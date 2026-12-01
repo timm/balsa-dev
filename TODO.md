@@ -28,8 +28,12 @@ Next:
   the caches, then the results; ids files rewrite only on change;
   `.DELETE_ON_ERROR`, `-k`. All 120 classify sets: 88 s wall, 10 jobs.
   Caveat: make 3.81 sees one-second timestamps.
-- [ ] **Python side.** A small helper that reads `cache/<set>.ids`;
-  `lgbm.py` and the TabICL rig use it, timed the same way.
+- [x] **Python side.** `rivals/folds.py` reads `cache/<set>.ids`
+  (stale N fails), mirrors balsa's csv, aucs, mae and line format.
+  `rivals/lgbm.py` uses it (diabetes 79.66 vs the paper's 79.6);
+  `rivals/tabicl.py` likewise but UNTESTED (no tabicl on this
+  machine). `rivals/rivals.mk` holds their rules;
+  `make run Learners="balsa lgbm"`.
 - [x] **Three-file split.** `balsa_paper.lua` holds `--replay`,
   `--regreplay` and `--optimize` (was `active.lua`, now removed);
   `balsa.lua` gained `TBL.add`/`mids`, `SYM.mid`, the `NUM.add` guard,
@@ -38,27 +42,35 @@ Next:
 - [x] **Eval in eg.** `auc`/`aucs` now in `balsa_eg.lua`; new
   `confusion(wps)`: per class pd, pf, prec (0..100). Not yet in
   `--run`'s output lines.
-- [ ] **Quick start for new users.** A few small data sets shipped in
-  `data/` so `make test` needs no download; `make data` shallow-clones
-  moot at a pinned commit; `.gitattributes` with `eol=lf`; README
-  quick start (Mac, Linux, Windows via WSL, cloned inside `~`).
-- [ ] **CI.** GitHub Actions running `make test` on ubuntu and macos.
+- [x] **Quick start for new users.** `../balsa` is Lua only now:
+  balsa.lua, balsa_eg.lua, CONTRIBUTE.md, data/ (3 small sets),
+  README quick start, `.gitattributes` eol=lf; `make install` (brew
+  or apt), `make test`, `make demo`, `make data` (moot at pinned
+  49fcd78). `make package` here copies Lua + docs there.
+- [x] **CI.** `../balsa/.github/workflows/test.yml`: make test under
+  luajit and lua, ubuntu + macos. Green 2026-11-30.
+- [ ] **LuaRocks.** A rockspec, if balsa should ship as a rock
+  (decision pending).
 
 ## Paper loose ends
 
 Found during the balsa -> tree rename (2026-11-27), left alone so that
 commit stayed a pure rename.
 
-- [ ] **xcolor option clash in the paper.** `~/gh/jssclose` has
+- [x] **xcolor option clash** (DONE 2026-11-30: xcolor[table] now
+  loads before tikz; 0 errors. Committed in jssclose, not pushed to
+  Overleaf.) Was: `~/gh/jssclose` has
   "Option clash for package xcolor" (main.log line ~512), and it
   predates the rename. Overleaf tolerates it; `make pdf` there (latexmk
   `-halt-on-error`) stops on it. Without halt-on-error there are 64
   `!` errors, all downstream of it.
-- [ ] **regression.tex is stale.** `make regtex` would change "264
+- [x] **regression.tex is stale.** (DONE: re-run; only fried/mv swap.) `make regtex` would change "264
   lines" to "293 lines" (the learner has grown) and reorder the
   ten-set list (`fried` moves before `mv`). Re-run `make regtex` and
   check the diff.
-- [ ] **tree(30) seconds disagree.** main.tex (line ~387) says
+- [x] **tree(30) seconds disagree.** (DONE: the tables say 17.3 s
+  general, 16.3 s SE; fig1's 33.6 is their sum. main.tex now says
+  17 s / 16 s, ratios 1,600 and 350.) Was: main.tex (line ~387) says
   tree(30) runs the 39 general sets in 32 s, but the nose figure
   (`ens-tree-nose.pdf`) shows 17 s and `fig1.py` prints 33.6 s. Pick
   one measure, then fix the text or the figure.
@@ -138,3 +150,9 @@ runs string patterns in `Col`. Its replay rig was not kept, so
    rules into their own Makefile include files; clean up balsa_eg
    (tree_eg) to the standard of the learner itself; bring all the Lua
    up to the CONTRIBUTE principles.
+   PARTLY DONE 2026-11-30: LightGBM/TabICL rules in rivals/rivals.mk.
+   Still open: balsa_eg cleanup; CONTRIBUTE pass over all Lua.
+
+3. **Paper refs still broken** (pre-existing): `fig:loc` (price.tex,
+   from price.py; sesoi.py too) and `tab:regfolds` (regression.tex,
+   from regsection.tmpl) name a figure and table that were cut.
