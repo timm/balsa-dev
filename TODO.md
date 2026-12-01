@@ -54,8 +54,9 @@ Next:
 - [x] **LuaRocks.** `../balsa/rockspecs/balsa-{scm-1,0.1-1}.rockspec`
   (builtin build, modules balsa + balsa_eg). Lint ok; `luarocks make`
   into a scratch tree, then `require "balsa"` works. Name is free.
-- [ ] **Publish the rock.** `git tag v0.1 && git push --tags`, then
-  `luarocks upload rockspecs/balsa-0.1-1.rockspec --api-key=...`.
+- [x] **Publish the rock.** balsa 0.1 live 2026-11-30:
+  https://luarocks.org/modules/timm/balsa (tag v0.1). Next release:
+  new rockspec, then `LUAROCKS_KEY=... make publish Ver=x.y` in ../balsa.
 
 ## Figure 2 replay on one machine (2026-11-29)
 
