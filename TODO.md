@@ -18,15 +18,16 @@ Done:
   same ids and gets the same rows.
 
 Next:
-- [ ] **An action that runs balsa over `splits()`** (classification
-  AUC, regression MAE), one output line per fold:
-  `set|fold|learner|metric|secs`. Time only fit + predict, in CPU
-  seconds; add bin time / folds to each fold.
-- [ ] **Makefile rules.** `cache/%.ids` (write to `.tmp`, then
-  `cmp -s || mv`, so editing eg does not rebuild every result);
-  `out/<learner>/%.txt` depends on its csv and its ids; `-j$(J)`;
-  `.DELETE_ON_ERROR:`; `make test` runs `--all` under luajit and lua.
-  Only dependencies and calls in make; logic stays in Lua.
+- [x] **`--run`**: balsa (1 tree, then 30) over `splits()`, one line
+  per fold and arm: `learner task set rep fold metric value secs`.
+  Secs = fit + predict CPU + the fold's share of read + bin. Task
+  comes from the target column ("Y!" is a numeric class: regression).
+- [x] **Makefile harness.** `make test`, `make cache`, `make run`
+  (`Task=classify|regression|optimize`, `Sets=...`, `J=...`).
+  `cache/.folds` stamps the fold settings, so a new `Folds=` remakes
+  the caches, then the results; ids files rewrite only on change;
+  `.DELETE_ON_ERROR`, `-k`. All 120 classify sets: 88 s wall, 10 jobs.
+  Caveat: make 3.81 sees one-second timestamps.
 - [ ] **Python side.** A small helper that reads `cache/<set>.ids`;
   `lgbm.py` and the TabICL rig use it, timed the same way.
 - [ ] **Three-file split.** Move paper-only code (`--replay`,

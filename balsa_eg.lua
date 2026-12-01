@@ -16,6 +16,7 @@ Actions:
   --replay F.dat        classification AUCs on recorded folds
   --regreplay F.dat     regression MAE on recorded folds
   --makecache           print fold ids for -d (with -m -n -s)
+  --run                 balsa on -d's folds (from -c, else made here)
 ]]
 -- Style: see CONTRIBUTE.md. Names not found here come from balsa.
 local b = require "balsa"
@@ -198,6 +199,34 @@ eg["--makecache"] = function()
   for line in io.lines((the.data:gsub("^~",os.getenv("HOME")))) do
     if line:find("%S") then n = n + 1 end end
   for _, line in ipairs(cachelines(n)) do print(line) end end
+
+-- One line per fold and arm, the format every learner writes:
+--   learner task set rep fold metric value secs
+function report(learner,task,set,j,metric,v,secs)
+  say(fmt("%s %s %s %d %d %s %.4f %.4f",learner,task,set,
+          math.floor((j - 1) / the.n) + 1,(j - 1) % the.n + 1,
+          metric,v,secs)) end
+
+-- Read and bin once, then every fold in RAM. Secs = fit + predict
+-- (CPU), plus this fold's share of the reading and binning.
+eg["--run"] = function()
+  local t0,raw,tb,all,share,set,col,task,y,t1,v,base
+  t0, raw = os.clock(), csv(the.data)
+  tb, all = Tbl(raw), splits(raw)
+  share = (os.clock() - t0) / #all
+  set, col = the.data:match("([^/]+)%.csv$"), goalcol(tb)
+  task = col.isnum and "reg" or "cls"       -- "Y!": a numeric class
+  y = task == "cls" and function(row) return row.labels[col.at] end
+                     or function(row) return row[col.at] end
+  for j, fold in ipairs(all) do
+    for _, arm in ipairs(ARMS) do
+      the.trees, the.rf = arm[1], arm[2]
+      t1 = os.clock()
+      if task == "cls" then v = aucs(Forest(tb,fold[1],y):votes(fold[2],y))
+      else v, base = regscore(tb,fold[1],fold[2],y) end
+      report("balsa" .. arm[1],task,set,j,task == "cls" and "auc"
+             or "mae",v,os.clock() - t1 + share) end
+    if base then report("mean",task,set,j,"mae",base,0) end end end
 
 -- One test, from the default settings and the seed.
 function run(k)

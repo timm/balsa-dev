@@ -1,6 +1,6 @@
 # balsa-dev: the mess. Rigs, results, the lisp twin, charts.
-# The learner is tree.py (run it with pypy3); the lua/yue line
-# is in attic/. The shippable repo is ../tree; see: make package
+# The learner is balsa.lua (tree.py is its Python twin). The
+# shippable rock will be ../balsa.
 # Long payloads live at the end as comment blocks #<name> ... ;
 # make greps its own source to build them (see mark). Inside a
 # block, {Tmp} and {Here} are filled in by sed at extraction time.
@@ -18,8 +18,50 @@ msg ?= saving
 push: ## git add this dir, commit (msg="..."), push
 	git add . && { git commit -m "$(msg)" || true; } && git push
 
-run: ## 5x2 classification over the 39 sets (pypy3) -> a dat
+genrun: ## old way: 5x2 classification over 39 sets (pypy3) -> a dat
 	pypy3 gen.py
+
+#-- harness: every learner, the same folds, sets in parallel -------
+# make cache   one fold-ids file per set   -> cache/<Task>/<set>.ids
+# make run     balsa on every set, J jobs  -> out/balsa/<Task>/<set>.txt
+# Task=classify|regression|optimize; Sets="classify/diabetes ..." to
+# pick a few. Every out/ line: learner task set rep fold metric value
+# secs.
+Moot  ?= $(HOME)/gits/moot
+Task  ?= classify
+LUA   ?= luajit
+J     ?= $(shell nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)
+Folds ?= -m 5 -n 2 -s 1234567891
+Csvs  := $(wildcard $(Moot)/$(Task)/*.csv $(Moot)/$(Task)/*/*.csv)
+Sets  ?= $(Csvs:$(Moot)/%.csv=%)
+
+.DELETE_ON_ERROR:
+.PHONY: test cache run FORCE
+
+test: ## balsa's tests, under luajit and lua
+	luajit balsa_eg.lua --all && lua balsa_eg.lua --all
+
+cache: $(Sets:%=cache/%.ids) ## fold ids for every set in Task
+
+run: ## balsa on every set in Task, J at a time
+	$(MAKE) -k -j$(J) $(Sets:%=out/balsa/%.txt)
+
+# cache/.folds holds the fold settings, rewritten only when they
+# change, so a new Folds= remakes every cache file (and then every
+# result). An ids file is likewise rewritten only when its ids change,
+# so editing balsa_eg.lua does not make every cache file look new.
+cache/.folds: FORCE
+	mkdir -p cache
+	echo '$(Folds)' | cmp -s - $@ || echo '$(Folds)' > $@
+
+cache/%.ids: $(Moot)/%.csv balsa_eg.lua cache/.folds
+	mkdir -p $(@D)
+	$(LUA) balsa_eg.lua $(Folds) -d $< --makecache > $@.tmp
+	cmp -s $@.tmp $@ && rm $@.tmp || mv $@.tmp $@
+
+out/balsa/%.txt: $(Moot)/%.csv cache/%.ids balsa.lua balsa_eg.lua
+	mkdir -p $(@D)
+	$(LUA) balsa_eg.lua $(Folds) -d $< -c cache/$*.ids --run > $@
 
 docs: ## render tree.py + tree_eg.py 3-col into ../tree/docs
 	mkdir -p $(HOME)/gh/tree/docs
