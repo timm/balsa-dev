@@ -49,31 +49,11 @@ Next:
   49fcd78). `make package` here copies Lua + docs there.
 - [x] **CI.** `../balsa/.github/workflows/test.yml`: make test under
   luajit and lua, ubuntu + macos. Green 2026-11-30.
-- [ ] **LuaRocks.** A rockspec, if balsa should ship as a rock
-  (decision pending).
-
-## Paper loose ends
-
-Found during the balsa -> tree rename (2026-11-27), left alone so that
-commit stayed a pure rename.
-
-- [x] **xcolor option clash** (DONE 2026-11-30: xcolor[table] now
-  loads before tikz; 0 errors. Committed in jssclose, not pushed to
-  Overleaf.) Was: `~/gh/jssclose` has
-  "Option clash for package xcolor" (main.log line ~512), and it
-  predates the rename. Overleaf tolerates it; `make pdf` there (latexmk
-  `-halt-on-error`) stops on it. Without halt-on-error there are 64
-  `!` errors, all downstream of it.
-- [x] **regression.tex is stale.** (DONE: re-run; only fried/mv swap.) `make regtex` would change "264
-  lines" to "293 lines" (the learner has grown) and reorder the
-  ten-set list (`fried` moves before `mv`). Re-run `make regtex` and
-  check the diff.
-- [x] **tree(30) seconds disagree.** (DONE: the tables say 17.3 s
-  general, 16.3 s SE; fig1's 33.6 is their sum. main.tex now says
-  17 s / 16 s, ratios 1,600 and 350.) Was: main.tex (line ~387) says
-  tree(30) runs the 39 general sets in 32 s, but the nose figure
-  (`ens-tree-nose.pdf`) shows 17 s and `fig1.py` prints 33.6 s. Pick
-  one measure, then fix the text or the figure.
+- [x] **LuaRocks.** `../balsa/rockspecs/balsa-{scm-1,0.1-1}.rockspec`
+  (builtin build, modules balsa + balsa_eg). Lint ok; `luarocks make`
+  into a scratch tree, then `require "balsa"` works. Name is free.
+- [ ] **Publish the rock.** `git tag v0.1 && git push --tags`, then
+  `luarocks upload rockspecs/balsa-0.1-1.rockspec --api-key=...`.
 
 ## Figure 2 replay on one machine (2026-11-29)
 
