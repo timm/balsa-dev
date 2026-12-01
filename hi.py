@@ -1,8 +1,9 @@
 # hi: source as tiny-type, N-column, colored html (a2ps for the
-# browser). Rules picked by suffix: .lisp or .yue. One pass per file:
+# browser). Rules picked by suffix: .lisp .yue .lua .py. One pass per file:
 # named-group alternation, first rule wins, so strings beat comments
 # beat keywords. A banner line (";;;; name ---" in lisp, "---- name"
-# in yue) starts a block with the next pale background.
+# in yue, "-- NAME -----" in lua) starts a block with the next pale
+# background.
 # Usage: python3 hi.py COLS FILE... > index.html
 import re, sys, html
 
@@ -13,6 +14,8 @@ LISP_KW = ("defun defmacro defmethod defm defstruct defvar defparameter "
 YUE_KW = ("and break continue do else elseif export false for from "
       "global if import in local nil not or return switch then true "
       "unless until when while with")
+LUA_KW = ("and break do else elseif end false for function goto if in "
+      "local nil not or repeat return then true until while")
 PY_KW = ("def class return if elif else for while in not and or is "
       "None True False import from global try except with as lambda "
       "yield pass continue break")
@@ -31,6 +34,13 @@ RULES = dict(
         ("kw",  r"(?<![\w-])(?:%s)(?![\w-])" %
                 "|".join(map(re.escape, LISP_KW.split()))),
         ("num", r"(?<![\w-])\d+\.?\d*(?![\w-])")],
+  lua =[("str", r'\[\[[\s\S]*?\]\]|"(?:\\.|[^"\\\n])*"'
+                r"|'(?:\\.|[^'\\\n])*'"),
+        ("com", r"--.*"),
+        ("fun", r"(?<=function )[\w.:]+"),
+        ("kw",  r"(?<![\w.])(?:%s)(?![\w])" %
+                "|".join(LUA_KW.split())),
+        ("num", r"(?<![\w.])\d+\.?\d*(?![\w])")],
   yue =[("str", r'"(?:\\.|[^"\\])*"'),
         ("com", r"--.*"),
         ("fun", r"^[A-Za-z_]\w*(?= *= *(?:\([^)]*\) *)?->)"),
@@ -46,18 +56,21 @@ BG  = ["#fff4e0","#eaf8ec","#f1ecfd","#e2f6f6",
 def banner(line, lang):
   if lang == "lisp": return line.startswith(";;;;")
   if lang == "yue":  return line.startswith("----")
+  if lang == "lua":  return re.match(r"-- \S.*-{5,}$", line) is not None
   return line.startswith("# ") and line[2:3].isupper()
 
 def paint(path):
   lang = ("yue" if path.endswith(".yue") else
+          "lua" if path.endswith(".lua") else
           "py" if path.endswith(".py") else "lisp")
   pat  = re.compile("|".join("(?P<%s>%s)" % kv for kv in RULES[lang]), re.M)
   src  = open(path).read()
   out, i = "", 0     # match raw text, escape after: "<=" must not hit "--.*"
   for m in pat.finditer(src):
     out += html.escape(src[i:m.start()], quote=False)
-    out += '<span style="color:%s">%s</span>' % (
-             COLOR[m.lastgroup or "n"], html.escape(m.group(), quote=False))
+    on = '<span style="color:%s">' % COLOR[m.lastgroup or "n"]
+    out += on + html.escape(m.group(), quote=False).replace(
+             "\n", "</span>\n" + on) + "</span>"
     i = m.end()
   out += html.escape(src[i:], quote=False)
   print('<h2 style="font:italic 11pt Times New Roman,serif;margin:.4em 0">'
@@ -74,7 +87,8 @@ def paint(path):
   print("</pre>")
 
 cols, paths = sys.argv[1], sys.argv[2:]
-print('<meta charset=utf-8><title>tree</title>'
+print('<meta charset=utf-8><title>%s</title>'
+      % paths[0].split("/")[-1].split(".")[0] +
       '<meta name=viewport content="width=device-width,initial-scale=1">'
       '<link rel=stylesheet href="https://fonts.googleapis.com/css2'
       '?family=JetBrains+Mono:wght@400&display=swap">'

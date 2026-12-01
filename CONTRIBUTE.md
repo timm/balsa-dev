@@ -1,6 +1,6 @@
 # Contributing: Lua conventions
 
-enuf is small on purpose. Every rule below serves one of three goals:
+balsa is small on purpose. Every rule below serves one of three goals:
 **fast** under LuaJIT, **short** enough to read in one sitting, and
 **reproducible** to the last digit. `balsa.lua` is the style reference;
 when this file and that code disagree, fix one of them.

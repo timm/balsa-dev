@@ -1,4 +1,4 @@
-# tree-dev: the mess. Rigs, results, the lisp twin, charts.
+# balsa-dev: the mess. Rigs, results, the lisp twin, charts.
 # The learner is tree.py (run it with pypy3); the lua/yue line
 # is in attic/. The shippable repo is ../tree; see: make package
 # Long payloads live at the end as comment blocks #<name> ... ;
@@ -7,7 +7,7 @@
 SHELL := bash
 .SILENT:
 
-Tmp  ?= $(HOME)/tmp/tree-dev
+Tmp  ?= $(HOME)/tmp/balsa-dev
 Here := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 
 help: ## show this help
@@ -27,6 +27,11 @@ docs: ## render tree.py + tree_eg.py 3-col into ../tree/docs
 
 html: docs ## render the docs, then open them in the browser
 	open $(HOME)/gh/tree/docs/index.html
+
+look: ## render balsa.lua + balsa_eg.lua 3-col into docs/balsa.html, open it
+	mkdir -p docs
+	python3 hi.py 3 balsa.lua balsa_eg.lua > docs/balsa.html
+	open docs/balsa.html 2>/dev/null || xdg-open docs/balsa.html
 
 package: docs ## copy the learner into ../tree
 	cp tree.py $(HOME)/gh/tree/

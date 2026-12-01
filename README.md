@@ -1,4 +1,4 @@
-# tree-dev : where the mess lives
+# balsa-dev : where the mess lives
 
 Development home of [tree](https://github.com/timm/tree), a
 218-line tabular learner. This repo holds everything the rock does
