@@ -1,6 +1,6 @@
 -- vim: set ts=2 sw=2 sts=2 et cc=75:
 local help = [[
-balsa_eg: examples, tests, and replays for balsa
+balsa_eg: examples and tests for balsa; the fold harness
 (c) 2026 Tim Menzies <timm@ieee.org>, MIT license
 usage: luajit balsa_eg.lua [options] [actions]
 
@@ -13,8 +13,6 @@ Other options:
 Actions:
   -h                    show this help
   --all                 run every test, in the order written
-  --replay F.dat        classification AUCs on recorded folds
-  --regreplay F.dat     regression MAE on recorded folds
   --makecache           print fold ids for -d (with -m -n -s)
   --run                 balsa on -d's folds (from -c, else made here)
 ]]
@@ -41,40 +39,12 @@ function cli(t)
     if short[s] then the[short[s]] = coerce(t[j + 1]) end
     if eg[s] then srand(the.seed); eg[s](t[j + 1]) end end end
 
--- Replays ---------------------------------------------------------------
--- A dat line is data|scores|secs|test row ids (0-based csv rows), so
--- every learner meets the same split. One tree, then thirty.
+-- Harness ---------------------------------------------------------------
+-- Every learner meets the same folds. --run's arms: one tree, then
+-- thirty. Paper replays (balsa_paper.lua) reuse these.
 ARMS = {{1,false}, {30,true}}             -- trees, rf
 
-function root(s)
-  return os.getenv("MOOT" .. s:upper()) or "~/gits/moot/" .. s end
-
 function say(s)  io.write(s,"\n"); io.flush() end
-
--- Call fn(set, tb, test, train, ids) for each recorded fold. Tbl keeps
--- rows last-first, so csv row x is tb.rows[#tb.rows - x].
-function folds(dat,dir,fn)
-  local name,tb,s,ids,n,test,train,held
-  for line in io.lines(dat) do
-    if line:sub(1,1) ~= "#" then
-      s, ids = line:match("^(.-)|.-|.-|(.-)%s*$")
-      if s ~= name then
-        name, tb = s, Tbl(csv(dir .. "/" .. s .. ".csv")) end
-      n, test, train, held = #tb.rows, {}, {}, {}
-      for x in ids:gmatch("%d+") do
-        held[push(test,tb.rows[n - tonumber(x)])] = true end
-      for _, row in ipairs(tb.rows) do
-        if not held[row] then train[#train + 1] = row end end
-      fn(s,tb,test,train,ids) end end end
-
-function timed(fn)
-  local out,secs,t0 = {}, {}
-  for k, arm in ipairs(ARMS) do
-    the.trees, the.rf = arm[1], arm[2]
-    t0 = os.clock()
-    out[k] = fn()
-    secs[k] = os.clock() - t0 end
-  return out, secs end
 
 function goalcol(tb)  -- the class, else the first goal in the file
   local best = tb.cols.klass
@@ -107,11 +77,6 @@ function regscore(tb,train,test,y)
   mu = mean(select(2,known(train,y)))
   return mae(want,map(rows,function(row) return forest:predict(row) end)),
          mae(want,map(rows,function() return mu end)) end
-
-function isopt(dat)   -- optimize sets have a "/" in their name
-  for line in io.lines(dat) do
-    if line:sub(1,1) ~= "#" then
-      return line:match("^(.-)|"):find("/",1,true) end end end
 
 -- Folds -----------------------------------------------------------------
 -- A fold is a list of test row ids: 0-based, csv file order, header
@@ -171,27 +136,6 @@ function splits(raw)
 
 -- Actions ---------------------------------------------------------------
 eg["-h"] = function()  print(_ENV.help) end
-
-eg["--replay"] = function(dat)
-  say("#1:q16 n30 ")
-  folds(dat,root("classify"),function(s,tb,test,train,ids)
-    local at,y,out,secs = tb.cols.klass.at
-    y = function(row) return row.labels[at] end
-    out, secs = timed(function()
-      return aucs(Forest(tb,train,y):votes(test,y)) end)
-    say(fmt("%s|%.3f %.3f |%.3f %.3f |%s ",s,out[1],out[2],
-            secs[1],secs[2],ids)) end) end
-
-eg["--regreplay"] = function(dat)
-  say("#1:reg n30:reg mean ")
-  folds(dat,root(isopt(dat) and "optimize" or "regression"),
-    function(s,tb,test,train,ids)
-      local at,y,out,secs = goalcol(tb).at
-      y = function(row) return row[at] end
-      out, secs = timed(function()
-        return {regscore(tb,train,test,y)} end)
-      say(fmt("%s|%.4g %.4g %.4g |%.3f %.3f |%s ",s,out[1][1],
-              out[2][1],out[1][2],secs[1],secs[2],ids)) end) end
 
 -- Counts rows as csv() does (non-blank lines), without parsing them.
 eg["--makecache"] = function()
@@ -433,6 +377,35 @@ eg["--predict"] = function()
   got, base = regscore(tb,train,test,y)
   assert(got < base / 4)
   print(fmt("predict: MAE %.1f vs %.1f for the mean",got,base)) end
+
+eg["--tbladd"] = function()
+  local tb,row = Tbl{{"A","job"},{1,"a"},{3,"b"}}
+  row = tb:add({5,"b"})
+  assert(#tb.rows == 3 and tb.cols.all[1].mu == 3
+         and tb:mids()[2] == "b")
+  tb:add(row,-1)
+  assert(#tb.rows == 2 and tb.cols.all[1].mu == 2 and tb._mids == nil)
+  print("tbladd: add then remove a row; mids recomputed") end
+
+eg["--distx"] = function()
+  local tb,a,c,z = fake(100)
+  a, c, z = {1,0,"x"}, {2,0,"x"}, {100,100,"y"}
+  assert(distx(tb,a,a) == 0 and distx(tb,a,c) < distx(tb,a,z)
+         and distx(tb,a,z) <= 1)
+  print(fmt("distx: near %.2f < far %.2f",distx(tb,a,c),distx(tb,a,z)))
+  end
+
+eg["--acquire"] = function()
+  local rows,tb,y,both,best,rest = {{"A","Y-"}}
+  for v = 1, 300 do push(rows,{v, v}) end              -- best: small Y
+  tb = Tbl(rows)
+  y = function(r) return tb:disty(r) end
+  both, best, rest = acquire(tb,y,4,30,true)
+  assert(#both.rows == 30 and #best.rows + #rest.rows == 30
+         and #best.rows == math.floor(30 ^ the.bexp))
+  assert(mean(map(best.rows,y)) < mean(map(rest.rows,y)))
+  print(fmt("acquire: 30 labels; best's %d rows beat rest on average",
+            #best.rows)) end
 
 eg["--csv"] = function()
   local f,file,rows = os.tmpname()

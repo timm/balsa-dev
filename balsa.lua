@@ -12,6 +12,14 @@ Base options:
   -l --leaf=2           no cut may leave fewer rows than this
   -D --maxd=30          max tree depth
   -r --rf=true          cols per cut: sqrt(|x|)
+
+Active learning options:
+  -w --warm=4           random labels to start
+  -B --budget=50        labels in all
+  -k --check=5          labels spent checking the top of the test set
+  -P --pool=256         unlabelled rows to choose from
+  -e --bexp=.5          best keeps (labelled rows)^bexp
+  -p --p=2              Minkowski exponent for distx
 ]]
 -- Style: see CONTRIBUTE.md. Its rig, balsa_eg.lua, runs it.
 local _ENV = setmetatable({},{__index = _G or _ENV})
@@ -19,6 +27,7 @@ if setfenv then setfenv(1,_ENV) end
 
 local floor, ceil, sqrt = math.floor, math.ceil, math.sqrt
 local max,min,log,LOG2 = math.max, math.min, math.log, math.log(2)
+local abs = math.abs
 
 function new(mt,t)  mt.__index = mt; return setmetatable(t,mt) end
 
@@ -96,6 +105,7 @@ function NUM.add(i,v,  inc)
   if v == "?" then return end
   inc = inc or 1
   i.n = i.n + inc
+  if i.n <= 0 then i.n, i.mu, i.m2 = 0, 0, 0; return end  -- removed all
   d = v - i.mu
   i.mu = i.mu + inc * d / i.n
   i.m2 = max(0,i.m2 + inc * d * (v - i.mu)) end
@@ -152,6 +162,13 @@ function SYM.add(i,v,  inc)
   inc = inc or 1
   i.n = i.n + inc
   i.has[v] = (i.has[v] or 0) + inc end
+
+function SYM.mid(i)                         -- mode; ties go to the name
+  local best,most = nil, -1
+  for v, c in pairs(i.has) do
+    if c > most or (c == most and tostring(v) < tostring(best)) then
+      best, most = v, c end end
+  return best end
 
 function sum(t,fn,  iter)
   local s=0;  for _, v in (iter or ipairs)(t) do s=s+fn(v) end
@@ -243,6 +260,21 @@ function Tbl(rows)
     for _, row in ipairs(i.rows) do col:add(row[col.at]) end end
   i:labelall()
   return i end
+
+-- Add (inc=1) or remove (inc=-1) one row; forgets the cached mids.
+function TBL.add(i,row,  inc)
+  local j
+  inc, i._mids = inc or 1, nil
+  if inc > 0 then push(i.rows,row)
+  else for at, r in ipairs(i.rows) do
+         if r == row then j = at; break end end
+       table.remove(i.rows,j) end
+  for _, col in ipairs(i.cols.all) do col:add(row[col.at],inc) end
+  return row end
+
+function TBL.mids(i)                        -- centroid, cached
+  i._mids = i._mids or map(i.cols.all,function(col) return col:mid() end)
+  return i._mids end
 
 function TBL.disty(i,row)
   local d,n,v = 0, 0
@@ -361,6 +393,61 @@ function FOREST.predict(i,row)
   local s = 0
   for _, tree in ipairs(i) do s = s + tree:leaf_of(row).ys:mid() end
   return s / #i end
+
+-- ACQUIRE ----------------------------------------------------------------
+-- Spend a label budget to find a good row: label the.warm random rows,
+-- then, until the.budget, the unlabelled row nearest best and furthest
+-- from rest. Best keeps the top (labelled)^the.bexp rows by y.
+function gap(col,a,z)                       -- 0..1 in one column; ? far
+  if a == "?" and z == "?" then return 1 end
+  if not col.isnum then return a ~= z and 1 or 0 end
+  a = a ~= "?" and col:norm(a) or (col:norm(z) < .5 and 1 or 0)
+  z = z ~= "?" and col:norm(z) or (a < .5 and 1 or 0)
+  return abs(a - z) end
+
+function distx(tb,row,point)                -- Minkowski over tb's x cols
+  local d,n = 0, 0
+  for _, col in ipairs(tb.cols.x) do
+    d = d + gap(col,row[col.at],point[col.at]) ^ the.p
+    n = n + 1 end
+  return (d / max(n,1)) ^ (1 / the.p) end
+
+function label(both,best,rest,row,y)
+  local worst
+  both:add(best:add(row))
+  while #best.rows > floor((#both.rows) ^ the.bexp) do
+    worst = best.rows[1]
+    for _, r in ipairs(best.rows) do
+      if y(r) > y(worst) then worst = r end end
+    best:add(rest:add(worst),-1) end end
+
+function acquire(tb,y,warm,budget,smart)
+  local pool,head,both,best,rest,bm,rm,dec
+  pool = shuffle(tb.rows)
+  for j = #pool, the.pool + 1, -1 do pool[j] = nil end
+  head = {tb.cols.names}
+  both, best, rest = Tbl(head), Tbl(head), Tbl(head)
+  for _ = 1, warm do
+    label(both,best,rest,table.remove(pool),y) end
+  while #both.rows < budget and #pool > 0 do
+    if smart then                           -- key each row once
+      bm, rm = best:mids(), rest:mids()
+      dec = map(pool,function(r)
+        return {distx(both,r,rm) - distx(both,r,bm), r} end)
+      table.sort(dec,function(p,q) return p[1] < q[1] end)
+      for j, pr in ipairs(dec) do pool[j] = pr[2] end end
+    label(both,best,rest,table.remove(pool),y) end
+  return both, best, rest end
+
+-- A key over test rows: the disty of the nearest labelled row.
+function byKnn(tb,both)
+  local xy = map(both.rows,function(r) return {r, tb:disty(r)} end)
+  return function(r)
+    local bd,by,d = math.huge
+    for _, p in ipairs(xy) do
+      d = distx(both,r,p[1])
+      if d < bd or (d == bd and p[2] < by) then bd, by = d, p[2] end end
+    return by end end
 
 -- Utilities --------------------------------------------------------------
 -- Reading csv files.

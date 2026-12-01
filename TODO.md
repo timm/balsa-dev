@@ -30,11 +30,11 @@ Next:
   Caveat: make 3.81 sees one-second timestamps.
 - [ ] **Python side.** A small helper that reads `cache/<set>.ids`;
   `lgbm.py` and the TabICL rig use it, timed the same way.
-- [ ] **Three-file split.** Move paper-only code (`--replay`,
-  `--regreplay`, `ARMS`, optimize, rankers) into `balsa_paper.lua`;
-  move `acquire`, `distx`, `gap`, `mids` and `byKnn` from `active.lua`
-  into `balsa.lua`, folding in its patches to `NUM.add`, `SYM.mid` and
-  `TBL.add`. Replays must not move a score.
+- [x] **Three-file split.** `balsa_paper.lua` holds `--replay`,
+  `--regreplay` and `--optimize` (was `active.lua`, now removed);
+  `balsa.lua` gained `TBL.add`/`mids`, `SYM.mid`, the `NUM.add` guard,
+  `gap`, `distx`, `acquire`, `byKnn` and their knobs. All 1,794
+  replay scores and 16 active arms byte-identical before/after.
 - [ ] **Eval in eg.** `auc`/`aucs` move from `balsa.lua` to
   `balsa_eg.lua`; add a per-class confusion matrix (pd, pf, prec).
 - [ ] **Quick start for new users.** A few small data sets shipped in
