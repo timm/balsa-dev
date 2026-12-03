@@ -1,375 +1,534 @@
--- balsa.yue: the learner, a Yue port of bald (lisp). Data, bins,
--- trees, forest, auc. Same Park-Miller rand, so same shuffles.
--- The library: no printing, no files beyond csv, no experiments.
--- The rigs (5x2 xval, fold replay, stats) live in balsa_eg.yue.
--- Names say shape: tb col row; v = one cell value, b = a bin #,
--- n = a count, s = a string; fn mk = functions; plurals are lists;
--- sym1, sym2 where only Syms will do; y reads a row's label.
--- Everything counted is a small int LABEL, assigned at load, ONE
--- convention: known values get 1..n (x cells bin #s 1..nbins,
--- class cells 1..nk; each col's legend in its .labels); unknown ?
--- is -1, everywhere. So hot loops walk arrays 1..n and never
--- pairs(), whose order is the version's hash seed, not ours:
--- same seed, same model, on any Lua.
--- (c) 2026 Tim Menzies <timm@ieee.org>, MIT license
-import floor, sqrt, max, min, log from math
+-- vim: set ts=2 sw=2 sts=2 et cc=75:
+help = [[
+balsa: csv data, bins, decision trees, forests, active learning
+(c) 2026 Tim Menzies <timm@ieee.org>, MIT license
+
+Base options:
+  -s --seed=1234567891  random number seed (Park-Miller)
+  -b --nbins=16         labels per numeric column
+  -t --trees=30         trees per forest
+  -C --cap=200          rows kept per class (classification)
+  -R --rcap=1000        rows kept, total (regression)
+  -l --leaf=2           no cut may leave fewer rows than this
+  -D --maxd=30          max tree depth
+  -r --rf=true          cols per cut: sqrt(|x|)
+
+Active learning options:
+  -w --warm=4           random labels to start
+  -B --budget=50        labels in all
+  -k --check=5          labels spent checking the top of the test set
+  -P --pool=256         unlabelled rows to choose from
+  -e --bexp=.5          best keeps (labelled rows)^bexp
+  -p --p=2              Minkowski exponent for distx
+]]
+-- balsa.yue: a YueScript port of balsa.lua. Same behavior, same
+-- seeds, same scores; see CONTRIBUTE.md. Its rig is balsa_eg.lua.
+local *
+
+import floor, ceil, sqrt, max, min, log, abs from math
 LOG2 = log 2
 
-the = {seed: 1234567891, prudence: 0.01, bins: 16,
-       trees: 30, cap: 200, leaf: 2, maxd: 30, rf: true}
+new = (mt, t) ->
+  mt.__index = mt
+  setmetatable t, mt
 
-------------------------------------------------------------- random
-seed = the.seed
-srand = (n) -> seed = n
-rand = (n=1) ->
-  seed = (16807 * seed) % 2147483647
-  n * seed / 2147483647
+-- Config: every --key=value in the help string is a default.
+coerce = (s) -> tonumber(s) or s == "true" or (s != "false" and s)
 
-shuffle = (rows) ->                     -- new, shuffled copy
-  u = [row for row in *rows]
-  for i = #u, 2, -1
-    j = 1 + floor rand i
-    u[i], u[j] = u[j], u[i]
+settings = (txt) ->
+  u = {}
+  for k, v in txt\gmatch "%-%-(%w+)=(%S+)"
+    u[k] = coerce v
   u
 
-pick = (n, m) ->                        -- 0..n-1; or just m DISTINCT
-  if not (m and m < n)
-    return [i for i = 0, n - 1]
-  got, out = {}, {}
-  while #out < m
-    i = floor rand n
-    if not got[i]
-      got[i] = true
-      out[] = i
-  table.sort out
-  out
+the = settings help
 
----------------------------------------------------------------- csv
-thing = (cell) ->
-  cell = cell\match "^%s*(.-)%s*$"
-  tonumber(cell) or cell
+COL, YS, TBL, TREE, FOREST = {}, {}, {}, {}, {}
+NUM, SYM = new(COL, {}), new(COL, {})  -- methods missing here: COL
+
+-- COL ------------------------------------------------------------------
+-- What Num and Sym columns share: finding their best cut, and sending
+-- rows left or right of it. Uppercase name = Num, else Sym.
+Col = (txt="N", at=0) ->
+  (txt\match("^%u") and Num or Sym) txt, at
+
+-- Fill bins, per label of this column, with summaries of its rows'
+-- targets; return two empty spares (seen, rest). Summaries are reset
+-- and reused, never rebuilt: millions are needed, and fresh tables
+-- here run 2-4 times slower. One extra bin holds symbols outside the
+-- retained labels.
+COL.bins = (i, rows, targets, mk, bins) ->
+  last = #i.labels
+  for b = 1, last + 3
+    if bins[b] then bins[b]\reset! else bins[b] = mk!
+  for j, row in ipairs rows
+    label = row.labels[i.at]
+    if label > 0 then bins[label]\add targets[j]
+  bins[last + 2], bins[last + 3]
+
+xpect = (a, b) ->  -- size-weighted spread of two summaries
+  (a.n * a\div! + b.n * b\div!) / (a.n + b.n + 1e-32)
+
+-- This column's best legal cut: its bin and score, else nil.
+COL.cuts = (i, rows, targets, mk, bins, leaf) ->
+  local bin, score
+  seen, rest = i\bins rows, targets, mk, bins
+  for b = 1, #i.labels + 1
+    rest\fold bins[b], 1, rest
+  -- Numeric cuts shrink rest. Symbolic cuts use it as a fixed total.
+  for b = 1, #i.labels
+    left, right = i\split_bin bins[b], seen, rest
+    if leaf <= min left.n, right.n
+      s = xpect left, right
+      if score == nil or s < score then bin, score = b, s
+  bin, score
+
+COL.goes_left = (i, v, row) ->
+  label = row.labels[i.at]
+  label < 0 or (i.isnum and label <= v or label == v)
+
+COL.split = (i, v, rows) ->
+  yes, no = {}, {}
+  for row in *rows
+    push (i\goes_left(v, row) and yes or no), row
+  yes, no
+
+-- NUM ------------------------------------------------------------------
+-- A numeric column, or a numeric target: count, sum, sum of squares
+-- (totals add and subtract exactly; mean and spread are derived). Its
+-- labels are bin boundaries. Name ends in "-": a goal to minimize.
+Num = (txt, at) ->
+  new NUM, {:at, :txt, n: 0, isnum: true, total: 0, squares: 0,
+            goal: txt\sub(-1) == "-" and 0 or 1}
+
+NUM.add = (i, v, inc=1) ->
+  if v == "?" then return
+  i.n += inc
+  if i.n <= 0
+    i.n, i.total, i.squares = 0, 0, 0
+    return
+  i.total   += inc * v
+  i.squares += inc * v * v
+  return
+
+NUM.mid = (i) -> i.n > 0 and i.total / i.n or 0
+
+NUM.div = (i) ->
+  if i.n < 2 then return 0
+  sqrt(max(0, i.squares - i.total * i.total / i.n) / (i.n - 1))
+
+NUM.norm = (i, v) ->
+  z = (v - i\mid!) / (i\div! + 1e-32)
+  z = max -3, min(3, z)
+  1 / (1 + math.exp(-1.7 * z))
+
+NUM.labels_for = (i, n, rows) ->
+  labels, values = {}, {}
+  local last
+  for row in *rows
+    v = row[i.at]
+    if v != "?" then push values, v
+  if #values == 0 then return labels
+  table.sort values
+  for j = 0, n - 1
+    v = values[1 + floor(j * #values / n)]
+    if v != last then last = push labels, v
+  labels
+
+NUM.label = (i, v) -> max 1, bisect(i.labels, v, true)
+
+NUM.fold = (i, num, inc, u) ->
+  u.n       = i.n + inc * num.n
+  u.total   = i.total + inc * num.total
+  u.squares = i.squares + inc * num.squares
+  if u.n <= 0 then u.n, u.total, u.squares = 0, 0, 0
+  u
+
+NUM.reset = (i) ->
+  i.n, i.total, i.squares = 0, 0, 0
+  return
+
+NUM.split_bin = (i, bin, seen, rest) ->
+  -- Move this bin from the right side to the left.
+  seen\fold(bin, 1, seen), rest\fold(bin, -1, rest)
+
+-- SYM ------------------------------------------------------------------
+-- A symbolic column: counts per value. Its labels are its commonest
+-- values.
+Sym = (txt, at) -> new SYM, {:at, :txt, n: 0, has: {}}
+
+SYM.add = (i, v, inc=1) ->
+  if v == "?" then return
+  i.n += inc
+  i.has[v] = (i.has[v] or 0) + inc
+  return
+
+SYM.mid = (i) ->  -- mode; ties go to the name
+  best, most = nil, -1
+  for v, c in pairs i.has
+    if c > most or (c == most and tostring(v) < tostring(best))
+      best, most = v, c
+  best
+
+keys_by_count = (counts) ->
+  keys = {}
+  for key in pairs counts
+    push keys, key
+  table.sort keys, (a, b) ->
+    if counts[a] == counts[b] then return tostring(a) < tostring(b)
+    counts[a] > counts[b]
+  keys
+
+SYM.div = (i) ->  -- sorted: same float sum on every lua
+  e = 0
+  for k in *keys_by_count(i.has)
+    if i.has[k] > 0
+      p = i.has[k] / i.n
+      e -= p * log(p)
+  e / LOG2
+
+SYM.labels_for = (i, n) ->
+  labels, keys = {}, keys_by_count(i.has)
+  for j = 1, min(n - 1, #keys)
+    labels[j] = keys[j]
+  labels
+
+SYM.label = (i, v) ->
+  for j, label in ipairs i.labels
+    if label == v then return j
+  #i.labels + 1
+
+SYM.split_bin = (i, bin, tmp, total) ->
+  -- This bin against all the others; a Sym has no use for seen.
+  bin, total\fold(bin, -1, tmp)
+
+-- YS ---------------------------------------------------------------------
+-- Class counts, the target of a classifier: an array indexed by label
+-- 1..nk.
+Ys = (nk) ->
+  has = {}
+  for j = 1, nk
+    has[j] = 0
+  new YS, {:nk, n: 0, :has}
+
+YS.add = (i, v) ->
+  if v > 0
+    i.has[v] += 1
+    i.n += 1
+  return
+
+YS.mid = (i) ->
+  best, most = nil, -1
+  for j = 1, i.nk
+    if i.has[j] > most
+      best, most = j, i.has[j]
+  best
+
+YS.div = (i) ->
+  s = 0
+  if i.n < 2 then return 0
+  for c in *i.has
+    if c > 0 then s -= c * log(c)
+  (s / i.n + log(i.n)) / LOG2
+
+YS.fold = (i, ys, inc, u) ->
+  for j = 1, i.nk
+    u.has[j] = i.has[j] + inc * ys.has[j]
+  u.n = i.n + inc * ys.n
+  u
+
+YS.reset = (i) ->
+  for j = 1, i.nk
+    i.has[j] = 0
+  i.n = 0
+  return
+
+-- TBL --------------------------------------------------------------------
+-- Rows and their columns. Header's last char: + or - a goal, ! the
+-- class, X skip. "?" cells are unknown. A row IS its csv cells (numeric
+-- indexes), plus one named field: labels, its label per x column.
+-- Known values get positive integer labels, and "?" is -1.
+GOAL = {"+": true, "-": true, "!": true}  -- a name's last char
+
+Cols = (names) ->
+  all, x, y = {}, {}, {}
+  local klass
+  for at, txt in ipairs names
+    all[at] = Col txt, at
+  for j = #all, 1, -1
+    col = all[j]
+    suffix = col.txt\sub -1
+    if suffix == "!" then klass = col
+    if suffix != "X" then push (GOAL[suffix] and y or x), col
+  {:names, :all, :x, :y, :klass}
+
+Tbl = (rows) ->
+  i = new TBL, {cols: Cols(rows[1]), rows: {}}
+  for j = #rows, 2, -1
+    push i.rows, rows[j]
+  for col in *i.cols.all
+    for row in *i.rows
+      col\add row[col.at]
+  i\labelall!
+  i
+
+-- Add (inc=1) or remove (inc=-1) one row.
+TBL.add = (i, row, inc=1) ->
+  if inc > 0
+    push i.rows, row
+  else
+    local j
+    for at, r in ipairs i.rows
+      if r == row
+        j = at
+        break
+    table.remove i.rows, j
+  for col in *i.cols.all
+    col\add row[col.at], inc
+  row
+
+TBL.mids = (i) ->  -- centroid
+  map i.cols.all, (col) -> col\mid!
+
+TBL.disty = (i, row) ->
+  d, n = 0, 0
+  for col in *i.cols.y
+    v = row[col.at]
+    if v != "?"
+      d += (col\norm(v) - col.goal) ^ 2
+      n += 1
+  (d / max(n, 1)) ^ 0.5
+
+tolabel = (col, v) -> v == "?" and -1 or col\label v
+
+TBL.labelcols = (i) ->
+  klass, cols = i.cols.klass, {}
+  for j, col in ipairs i.cols.x
+    col.labels = col\labels_for the.nbins, i.rows
+    cols[j] = col
+  i.nk = 0
+  if klass and not klass.isnum
+    klass.labels = klass\labels_for math.huge
+    push cols, klass
+    i.nk = #klass.labels
+  cols
+
+TBL.labelall = (i) ->
+  cols = i\labelcols!
+  for row in *i.rows
+    row.labels = {}
+    for col in *cols
+      row.labels[col.at] = tolabel col, row[col.at]
+  return
+
+-- TREE -------------------------------------------------------------------
+-- Cut on the best column, send rows left or right, recurse.
+best_cut = (xcols, rows, targets, mk, bins, m, leaf) ->
+  local best, bin, score
+  for col in *pick(xcols, m)
+    b, s = col\cuts rows, targets, mk, bins, leaf
+    if b and (score == nil or s < score)
+      best, bin, score = col, b, s
+  best, bin
+
+Tree = (rows, y, xcols, mk, m, leaf, maxd, bins={}, lvl=0) ->
+  targets = map rows, y
+  i = new TREE, {ys: mk!}
+  local col, v
+  if lvl < maxd
+    col, v = best_cut xcols, rows, targets, mk, bins, m, leaf
+  if col
+    yes, no = col\split v, rows
+    if min(#yes, #no) >= max(1, leaf)
+      i.col, i.v = col, v
+      i.at, i.isnum = col.at, col.isnum  -- copies, for leaf_of's walk
+      i.yes = Tree yes, y, xcols, mk, m, leaf, maxd, bins, lvl + 1
+      i.no  = Tree no,  y, xcols, mk, m, leaf, maxd, bins, lvl + 1
+  for t in *targets
+    i.ys\add t
+  i
+
+TREE.leaf_of = (i, row) ->  -- goes_left, inlined: no calls per node
+  labels = row.labels
+  while i.yes
+    l = labels[i.at]
+    i = if l < 0 then i.yes
+    elseif i.isnum then (l <= i.v and i.yes or i.no)
+    else (l == i.v and i.yes or i.no)
+  i
+
+-- FOREST -----------------------------------------------------------------
+-- Many trees, each on a random half of (capped) rows; they vote.
+capped = (rows, y, n, nk) ->
+  kept, counts = {}, {}
+  if not nk then return pick(rows, n)
+  for row in *shuffle(rows)
+    label = y row
+    counts[label] = (counts[label] or 0) + 1
+    if counts[label] <= n then push kept, row
+  kept
+
+Forest = (tb, rows, y, mk) ->
+  xcols, i = tb.cols.x, new(FOREST, {})
+  bins = {}  -- summaries, shared by all its trees
+  mk = mk or (-> Ys tb.nk)
+  nk = mk!.nk
+  m = the.rf and nk and ceil(sqrt(#xcols)) or nil
+  cap = nk and the.cap or the.rcap
+  if cap != 0 then rows = capped rows, y, cap, nk
+  for j = 1, the.trees
+    sample = the.trees == 1 and rows or pick(rows, floor(#rows / 2))
+    i[j] = Tree sample, y, xcols, mk, m, the.leaf, the.maxd, bins
+  i
+
+FOREST.vote = (i, row) ->
+  nk, h, w = i[1].ys.nk, {}, #i
+  for tree in *i
+    ys = tree\leaf_of(row).ys
+    for j = 1, nk
+      h[j] = (h[j] or 0) + (ys.has[j] / ys.n / w)
+  h
+
+FOREST.votes = (i, rows, y) ->
+  map rows, (row) -> {y(row), i\vote row}
+
+FOREST.predict = (i, row) ->
+  s = 0
+  for tree in *i
+    s += tree\leaf_of(row).ys\mid!
+  s / #i
+
+-- ACQUIRE ----------------------------------------------------------------
+-- Spend a label budget to find a good row: label the.warm random rows,
+-- then, until the.budget, the unlabelled row nearest best and furthest
+-- from rest. Best keeps the top (labelled)^the.bexp rows by y.
+gap = (col, a, z) ->  -- 0..1 in one column; ? far
+  if a == "?" and z == "?" then return 1
+  if not col.isnum then return a != z and 1 or 0
+  a = a != "?" and col\norm(a) or (col\norm(z) < .5 and 1 or 0)
+  z = z != "?" and col\norm(z) or (a < .5 and 1 or 0)
+  abs(a - z)
+
+distx = (tb, row, point) ->  -- Minkowski over tb's x cols
+  d, n = 0, 0
+  for col in *tb.cols.x
+    d += gap(col, row[col.at], point[col.at]) ^ the.p
+    n += 1
+  (d / max(n, 1)) ^ (1 / the.p)
+
+ask = (both, best, rest, row, y) ->  -- label row; best keeps top
+  both\add best\add row
+  while #best.rows > floor((#both.rows) ^ the.bexp)
+    worst = best.rows[1]
+    for r in *best.rows
+      if y(r) > y(worst) then worst = r
+    best\add rest\add(worst), -1
+  return
+
+-- The pool, re-sorted so the most promising row (nearest best,
+-- furthest from rest) sits last, where table.remove takes it.
+ranked = (pool, both, best, rest) ->
+  bm, rm = best\mids!, rest\mids!
+  dec = map pool, (r) -> {distx(both, r, rm) - distx(both, r, bm), r}
+  table.sort dec, (p, q) -> p[1] < q[1]
+  map dec, (pr) -> pr[2]
+
+acquire = (tb, y, warm, budget, smart) ->
+  pool = pick tb.rows, the.pool
+  head = {tb.cols.names}
+  both, best, rest = Tbl(head), Tbl(head), Tbl(head)
+  for _ = 1, warm
+    ask both, best, rest, table.remove(pool), y
+  while #both.rows < budget and #pool > 0
+    if smart then pool = ranked pool, both, best, rest
+    ask both, best, rest, table.remove(pool), y
+  both, best, rest
+
+-- A key over test rows: the disty of the nearest labelled row.
+byKnn = (tb, both) ->
+  xy = map both.rows, (r) -> {r, tb\disty r}
+  (r) ->
+    bd, by = math.huge, nil
+    for p in *xy
+      d = distx both, r, p[1]
+      if d < bd or (d == bd and p[2] < by) then bd, by = d, p[2]
+    by
+
+-- Utilities --------------------------------------------------------------
+-- Reading csv files.
+thing = (v) ->
+  v = v\match "^%s*(.-)%s*$"
+  tonumber(v) or v
 
 csv = (file) ->
-  file = file\gsub "^~", os.getenv "HOME"
   rows = {}
+  file = file\gsub "^~", os.getenv "HOME"
   for line in io.lines file
     txt = line\gsub("\r", "")\match "^%s*(.-)%s*$"
     if txt != ""
-      rows[] = [thing cell for cell in "#{txt},"\gmatch "(.-),"]
+      row = {}
+      for cell in "#{txt},"\gmatch "(.-),"
+        push row, thing(cell)
+      push rows, row
   rows
 
---------------------------------------------------------------- data
--- Header: Uppercase = Num, else Sym. Last char: ! class, X skip.
--- "?" cells unknown. A row IS its csv cells (numeric indexes),
--- plus one named field: labels, its label per x column.
-Col = (txt="N", at=0) ->                -- no args: an anonymous Num
-  if txt\match "^%u"
-    {:at, :txt, isnum: true, n: 0, mu: 0, m2: 0,  -- a Num; goal:
-     goal: txt\match("%-$") and 0 or 1}          -- 0=min, 1=max
-  else
-    {:at, :txt, n: 0, has: {}}                 -- a Sym
+-- Random numbers (Park-Miller: one seed, one answer, any interpreter).
+-- Rand(seed) is a private generator; rand is the shared one.
+Rand = (seed) ->
+  (n=1) ->
+    seed = (16807 * seed) % 2147483647
+    1 + floor(n * seed / 2147483647)
 
-add = (col, v, inc=1) ->
-  if v == "?"
-    return
-  col.n += inc
-  if col.isnum
-    d = v - col.mu
-    col.mu += inc * d / col.n
-    col.m2 = max 0, col.m2 + inc * d * (v - col.mu)
-  else
-    col.has[v] = (col.has[v] or 0) + inc
+seed = Rand the.seed
 
-adds = (vs, col=Col!) ->
-  add col, v for v in *vs
-  col
+srand = (n) ->
+  seed = Rand n
+  return
 
-div = (col) ->                          -- sd for Nums, entropy for Syms
-  if col.isnum
-    return if col.n < 2 then 0 else sqrt(col.m2 / (col.n - 1))
-  e = 0
-  e -= m/col.n * log(m/col.n) for _, m in pairs col.has when m > 0
-  e / LOG2
+rand = (n) -> seed n
 
--- class counts: an array indexed by label 1..nk
-Ys = (nk) -> {:nk, n: 0, has: [0 for _ = 1, nk]}
+shuffle = (t) ->
+  u = {t[1]}
+  for j = 2, #t
+    k = rand j
+    u[j] = u[k]
+    u[k] = t[j]
+  u
 
-yadd = (ys, v) ->
-  if ys.nk                              -- labels: count into the array
-    if v > 0                            -- v = -1: class unknown
-      ys.has[v] += 1
-      ys.n += 1
-  else
-    add ys, v                           -- a Num: Welford; skips ?
+-- The first n (default: all) of t, shuffled.
+pick = (t, n) ->
+  u = {}
+  n = n and n < #t and n or #t
+  t = shuffle t
+  for j = 1, n
+    u[j] = t[j]
+  u
 
-yadds = (vs, ys) ->
-  yadd ys, v for v in *vs
-  ys
+-- Lists.
+push = (t, x) ->
+  t[#t + 1] = x
+  x
 
-yclear = (ys) ->                        -- a pooled scratch, as new
-  if ys.nk
-    for i = 1, ys.nk
-      ys.has[i] = 0
-    ys.n = 0
-  else
-    ys.n, ys.mu, ys.m2 = 0, 0, 0
-  ys
+map = (t, fn) ->
+  u = {}
+  for j, v in ipairs t
+    u[j] = fn v
+  u
 
-yfold = (ys1, ys2, inc=1, out=ys1) ->   -- out = 1 + inc*2; out
-  if ys1.nk                             -- defaults to 1: fold in place
-    for i = 1, ys1.nk
-      out.has[i] = ys1.has[i] + inc * ys2.has[i]
-    out.n = ys1.n + inc * ys2.n
-  else                                  -- Nums: Chan et al.'s closed
-    m = ys2.n                           -- form adds or (inc=-1)
-    n = ys1.n + inc * m                 -- subtracts two (n, mu, m2)
-    if n <= 0
-      out.n, out.mu, out.m2 = 0, 0, 0
-    else
-      mu = ys1.mu + inc * m * (ys2.mu - ys1.mu) / n
-      d  = ys2.mu - (if n < ys1.n then mu else ys1.mu)
-      out.m2 = max 0, ys1.m2 + inc * (ys2.m2 +
-                 min(n, ys1.n) * m * d * d / max(n, ys1.n))
-      out.mu, out.n = mu, n
-  out
-
-ydiv = (ys) ->                          -- entropy of the counts
-  if ys.n < 2
-    return 0
-  e = 0
-  e -= c * log(c) for c in *ys.has when c > 0
-  (e / ys.n + log ys.n) / LOG2
-
-norm = (num, v) ->                      -- v -> 0..1, logistic z-score
-  z = (v - num.mu) / (div(num) + 1e-32)
-  z = max -3, min 3, z
-  1 / (1 + math.exp -1.7 * z)
-
-disty = (tb, row) ->                    -- distance to heaven, 0=best:
-  d, n = 0, 0                           -- euclidean over the goals
-  for col in *tb.cols.y
-    v = row[col.at]
-    if v != "?"
-      d += (norm(col, v) - col.goal) ^ 2
-      n += 1
-  (d / max n, 1) ^ 0.5
-
-mid = (ys) ->                           -- center: majority label | mu
-  if not ys.nk
-    return ys.mu
-  best, most = nil, -1
-  for i = 1, ys.nk
-    if ys.has[i] > most
-      best, most = i, ys.has[i]
-  best
-
-spread = (ys) ->                        -- entropy | sd, for xpect
-  if ys.nk then ydiv ys else div ys
-
-Cols = (names) ->
-  all = [Col txt, at for at, txt in ipairs names]
-  x, y, klass = {}, {}, nil
-  for i = #all, 1, -1                   -- reversed: the lisp pushes
-    col = all[i]
-    e = col.txt\sub -1
-    if col.txt\match "X$" then continue
-    if e == "+" or e == "-" or e == "!"
-      y[] = col
-      if e == "!" then klass = col
-    else
-      x[] = col
-  {:names, :all, :x, :y, :klass}
-
-------------- labels: made once at load; trees cut on label #s
-bisect = (vs, v, le) ->                 -- #items in sorted vs below v
-  lo, hi = 1, #vs + 1
+bisect = (t, v, le) ->
+  lo, hi = 1, #t + 1
   while lo < hi
-    mp = floor (lo + hi) / 2
-    below = if le then vs[mp] <= v else vs[mp] < v
-    if below then lo = mp + 1 else hi = mp
+    mid = floor((lo + hi) / 2)
+    below = le and t[mid] <= v or (not le and t[mid] < v)
+    if below then lo = mid + 1 else hi = mid
   lo - 1
 
-mklabels = (col, rows, n) ->
-  if col.isnum                             -- n bins, equal #known in each
-    vs = [row[col.at] for row in *rows when row[col.at] != "?"]
-    table.sort vs
-    out, b4 = {}, nil
-    for j = 0, (#vs > 0 and n - 1 or -1)
-      v = vs[1 + floor j * #vs / n]
-      if v != b4
-        out[] = v
-        b4 = v
-    out
-  else                                  -- the n-1 commonest values
-    vs = [{v, m} for v, m in pairs col.has]
-    table.sort vs, (a, b) ->
-      a[2] > b[2] or (a[2] == b[2] and tostring(a[1]) < tostring(b[1]))
-    [vs[i][1] for i = 1, min n - 1, #vs]
-
-tolabel = (col, v) ->                   -- v -> its label 1..; ? = -1
-  if v == "?" then return -1
-  if col.isnum then return max 1, bisect(col.labels, v, true)
-  for i, u in ipairs col.labels
-    if u == v then return i
-  #col.labels + 1                       -- rare sym values pool here
-
-labelall = (tb) ->                      -- once per tbl: a legend per
-  kl = tb.cols.klass                    -- col; a Sym klass keeps
-  if kl and kl.isnum then kl = nil      -- EVERY value (a Num klass
-  cols = [col for col in *tb.cols.x]    -- is a regression goal: no
-  if kl then cols[] = kl                -- labels), then every cell's
-  for col in *cols                      -- label, onto the row
-    n = if col == kl then 1/0 else the.bins
-    col.labels = mklabels col, tb.rows, n
-  for row in *tb.rows
-    row.labels = {}
-    row.labels[col.at] = tolabel col, row[col.at] for col in *cols
-  tb.nk = if kl then #kl.labels else 0
-
-Tbl = (rows) ->
-  tb = {cols: Cols(rows[1]), rows: {}}
-  for i = #rows, 2, -1                  -- newest first, like the lisp
-    row = rows[i]
-    tb.rows[] = row
-    add col, row[col.at] for col in *tb.cols.all
-  labelall tb
-  tb
-
---------------------------------------------------------------- tree
-argmost = (better) ->                   -- visitor; f! = best so far
-  out, b4 = nil, nil
-  (x, n) ->
-    if x and (b4 == nil or better n, b4) then out, b4 = x, n
-    out, b4
-
-xpect = (a, b) ->                       -- size-weighted spread
-  (a.n * spread(a) + b.n * spread(b)) / (a.n + b.n + 1e-32)
-
-cuts = (col, rows, ys, mk, leaf, best, pool) ->
-  nb = #col.labels
-  bins = [yclear pool[b] for b = 1, nb + 1]  -- sym "rare" at nb+1;
-  for i, row in ipairs rows             -- all scratch is pooled: the
-    b = row.labels[col.at]              -- constructor was 1/5th of
-    if b > 0 then yadd bins[b], ys[i]   -- this file's runtime, as gc
-  yes  = yclear pool[nb + 2]
-  no   = yclear pool[nb + 3]            -- nums: the sliding right side
-  rest = yclear pool[nb + 4]            -- syms: scratch per value
-  yfold no, bin for bin in *bins
-  for b = 1, nb
-    bin = bins[b]
-    local lhs, rhs
-    if col.isnum
-      yfold yes, bin                    -- slide: yes grows,
-      yfold no, bin, -1                 -- no shrinks, no undo
-      lhs, rhs = yes, no                -- bins <= b, vs bins > b
-    else
-      lhs, rhs = bin, yfold(no, bin, -1, rest)  -- value, vs others
-    if leaf <= min lhs.n, rhs.n
-      best {col, b}, xpect lhs, rhs
-
-best_cut = (xcols, rows, ys, mk, m, leaf, pool) ->
-  best = argmost (a, b) -> a < b
-  for i in *pick #xcols, m
-    cuts xcols[i + 1], rows, ys, mk, leaf, best, pool
-  best!
-
-yes_ = (col, b, row) ->                 -- row on the yes side of cut?
-  w = row.labels[col.at]
-  w < 0 or (if col.isnum then w <= b else w == b)
-
-tree = (rows, y, xcols, mk, m, leaf, maxd, lvl=0, pool) ->
-  pool = pool or [mk! for _ = 1, the.bins + 4]
-  ys = [y row for row in *rows]
-  cut = lvl < maxd and best_cut xcols, rows, ys, mk, m, leaf, pool
-  node = {ys: yadds(ys, mk!), n: #rows}
-  if cut
-    col, b = cut[1], cut[2]
-    node.v = b
-    node.ati, node.isnum = col.at, col.isnum
-    yes = [row for row in *rows when yes_ col, b, row]
-    no  = [row for row in *rows when not yes_ col, b, row]
-    node.yes = tree yes, y, xcols, mk, m, leaf, maxd, lvl + 1, pool
-    node.no  = tree no,  y, xcols, mk, m, leaf, maxd, lvl + 1, pool
-  node
-
-leaf_of = (node, row) ->                -- flat fields: no col deref
-  while node.ati
-    w = row.labels[node.ati]
-    ok = w < 0 or (if node.isnum then w <= node.v else w == node.v)
-    node = ok and node.yes or node.no
-  node
-
-------------------------------------------------------------- forest
-capped = (rows, y, n, nk) ->            -- <= n random rows per class
-  if not nk                             -- (regression: n rows, any)
-    u = shuffle rows
-    return [u[i] for i = 1, min n, #u]
-  h, out = {}, {}
-  for row in *shuffle rows
-    v = y row
-    h[v] = (h[v] or 0) + 1
-    if h[v] <= n then out[] = row
-  out
-
-forest = (tb, rows, y, mk) ->           -- mk: the y summary; default
-  xcols = tb.cols.x                     -- klass counts (nil mk + a
-  mk = mk or -> Ys tb.nk                -- custom y = regression:
-  nk = mk!.nk                           -- pass mk = Col)
-  m = nil                               -- cols per cut: Breiman says
-  if the.rf                             -- sqrt(p) for classification
-    m = if nk then math.ceil sqrt #xcols else math.ceil #xcols / 3
-  --                                       but p/3 for regression
-  if the.cap
-    rows = capped rows, y, the.cap, nk
-  half = ->
-    u = shuffle rows
-    [u[i] for i = 1, floor #rows / 2]
-  out = {}
-  for _ = 1, the.trees
-    out[] = tree the.trees == 1 and rows or half!, y, xcols, mk, m,
-                 the.leaf, the.maxd
-  out
-
-vote = (trees, row) ->                  -- label -> mean leaf share
-  nk = trees[1].ys.nk
-  h, w = [0 for _ = 1, nk], #trees
-  for node in *trees
-    ys = leaf_of(node, row).ys
-    for i = 1, nk
-      h[i] += ys.has[i] / ys.n / w
-  h
-
-votes = (trees, rows, y) ->
-  [{y(row), vote trees, row} for row in *rows]
-
-predict = (trees, row) ->               -- regression: mean leaf mid
-  s = 0
-  for node in *trees
-    s += mid leaf_of(node, row).ys
-  s / #trees
-
----------------------------------------------------------------- auc
-auc = (pos, neg) ->                     -- Mann-Whitney, ties halved:
-  if #pos == 0 or #neg == 0             -- the chance a random pos
-    return nil                          -- outscores a random neg
-  table.sort neg
-  s = 0
-  for p in *pos
-    s += (bisect(neg, p) + bisect(neg, p, true)) / 2
-  s / (#pos * #neg)
-
-aucs = (wps) ->                         -- expected 1-vs-rest, 0..100
-  n, sum = 0, 0
-  for c = 1, #wps[1][2]                 -- 1..nk
-    pos = [wp[2][c] for wp in *wps when wp[1] == c]
-    neg = [wp[2][c] for wp in *wps when wp[1] != c]
-    a = auc pos, neg
-    if a
-      n += #pos
-      sum += #pos * a
-  100 * sum / max n, 1
-
--- the module: what balsa_eg.yue (and any other rig) may touch
-{:the, :srand, :rand, :shuffle, :bisect, :csv, :Tbl, :Col, :adds,
- :div, :mid, :disty, :tree, :leaf_of, :forest, :votes, :predict,
- :auc, :aucs}
+-- The module: everything balsa.lua exports via its _ENV, with the
+-- same fallback to the standard globals.
+setmetatable {:help, :the, :new, :coerce, :settings,
+  :COL, :NUM, :SYM, :YS, :TBL, :TREE, :FOREST,
+  :Col, :Num, :Sym, :Ys, :Cols, :Tbl, :Tree, :Forest,
+  :xpect, :keys_by_count, :tolabel, :best_cut, :capped,
+  :gap, :distx, :ask, :ranked, :acquire, :byKnn,
+  :thing, :csv, :Rand, :srand, :rand, :shuffle, :pick,
+  :push, :map, :bisect}, {__index: _G}

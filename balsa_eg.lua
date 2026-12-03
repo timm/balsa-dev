@@ -30,7 +30,7 @@ for k, v in pairs(settings(help)) do the[k] = v end
 
 eg = {}     -- every action and test, by its command-line name
 
--- Flags first (-b 8 sets the.bins), then actions (eg[s] gets the
+-- Flags first (-b 8 sets the.nbins), then actions (eg[s] gets the
 -- next arg). Short letters come from the help text.
 function cli(t)
   local short = {}
@@ -284,9 +284,9 @@ eg["--num"] = function()
   local num = Num("Age")
   for _, v in ipairs{2,4,4,4,5,5,7,9} do num:add(v) end
   num:add("?")
-  assert(num.mu == 5 and math.abs(num:div() - 2.138) < 0.001
+  assert(num:mid() == 5 and math.abs(num:div() - 2.138) < 0.001
          and num.n == 8)
-  print(fmt("num: mean %g, sd %.3f, ? skipped",num.mu,num:div())) end
+  print(fmt("num: mean %g, sd %.3f, ? skipped",num:mid(),num:div())) end
 
 eg["--goal"] = function()
   assert(Num("Price-").goal == 0 and Num("Mpg+").goal == 1)
@@ -295,7 +295,7 @@ eg["--goal"] = function()
 eg["--norm"] = function()
   local num = Num("A")
   for v = 1, 100 do num:add(v) end
-  assert(math.abs(num:norm(num.mu) - .5) < 1e-9
+  assert(math.abs(num:norm(num:mid()) - .5) < 1e-9
          and num:norm(10) < num:norm(90)
          and num:norm(1e9) == num:norm(1e10))
   print("norm: mean -> 0.5, rising, clipped at 3 sd") end
@@ -305,7 +305,7 @@ eg["--numfold"] = function()
   for v = 1, 5  do a:add(v);  all:add(v) end
   for v = 6, 10 do c:add(v);  all:add(v) end
   u = a:fold(c,1,Num("A"))
-  assert(math.abs(u.mu - all.mu) < 1e-9
+  assert(math.abs(u:mid() - all:mid()) < 1e-9
          and math.abs(u:div() - all:div()) < 1e-9
          and math.abs(all:fold(c,-1,Num("A")):div() - a:div()) < 1e-9)
   print("numfold: adding then removing a summary is exact") end
@@ -355,12 +355,12 @@ eg["--tbl"] = function()
 eg["--tbladd"] = function()
   local tb,row,before,after = Tbl{{"A","job"},{1,"a"},{3,"b"}}
   row = tb:add({5,"b"})
-  before = #tb.rows == 3 and tb.cols.all[1].mu == 3
+  before = #tb.rows == 3 and tb.cols.all[1]:mid() == 3
            and tb:mids()[2] == "b"
   tb:add(row,-1)
-  after = #tb.rows == 2 and tb.cols.all[1].mu == 2 and tb._mids == nil
+  after = #tb.rows == 2 and tb.cols.all[1]:mid() == 2
   assert(before and after)
-  print("tbladd: add then remove a row; mids recomputed") end
+  print("tbladd: add then remove a row; mids follow") end
 
 eg["--disty"] = function()
   local tb,good,bad = Tbl{{"Price-","Mpg+"},{10,40},{50,20},{30,30}}
@@ -382,7 +382,7 @@ eg["--bestcut"] = function()
   local tb,y,col = fake(200)
   y = klassof(tb)
   col = best_cut(tb.cols.x,tb.rows,map(tb.rows,y),
-                 function() return Ys(tb.nk) end,nil,2)
+                 function() return Ys(tb.nk) end,{},nil,2)
   assert(col.txt == "A")
   print("bestcut: picks the one column that matters") end
 

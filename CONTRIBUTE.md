@@ -24,7 +24,7 @@ name: one line saying what this file is for
 (c) 2026 Tim Menzies <timm@ieee.org>, MIT license
 
 Options:
-  -b --bins=16        labels per numeric column
+  -b --nbins=16       labels per numeric column
   -s --seed=1234567891
 ]]
 local _ENV = setmetatable({},{__index = _G or _ENV})
@@ -40,7 +40,7 @@ return _ENV
   place and `--help` can never go stale. Values pass through `coerce`:
   numbers become numbers, `true`/`false` become booleans, anything else
   stays a string.
-- On the command line `-b 8` sets `the.bins = 8`; the short letters
+- On the command line `-b 8` sets `the.nbins = 8`; the short letters
   are read from the same help lines. Flags come before actions.
 - Private environment, standard-global fallback. Module functions are
   bare `function name(...)`; `return _ENV` exports them all. File-level
@@ -78,7 +78,7 @@ return _ENV
 
 Lua has no types, so a parameter's name says what it holds. Read a
 signature and you know what to pass:
-`function COL.cuts(i,rows,targets,mk,leaf,best)`.
+`function COL.cuts(i,rows,targets,mk,bins,leaf)`.
 
 | name          | holds                                    |
 |---------------|------------------------------------------|
@@ -146,7 +146,8 @@ repeats the code.
 LuaJIT compiles method lookup away, so objects are free. It does not
 compile string patterns (`match`, `gmatch`, `gsub`): keep them off hot
 paths and test bytes with `s:byte(1)`. Short-lived tables are what its
-collector is slow at, so reuse summaries (see the pool in `COL.bins`).
+collector is slow at, so reuse summaries (see `bins` in `COL.bins`:
+each `Forest` makes one table of them, handed down to every tree).
 Read and bin a data set once, then loop folds in RAM. Time with the
 fastest of several runs.
 

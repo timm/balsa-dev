@@ -5,7 +5,7 @@ balsa: csv data, bins, decision trees, forests, active learning
 
 Base options:
   -s --seed=1234567891  random number seed (Park-Miller)
-  -b --bins=16          labels per numeric column
+  -b --nbins=16         labels per numeric column
   -t --trees=30         trees per forest
   -C --cap=200          rows kept per class (classification)
   -R --rcap=1000        rows kept, total (regression)
@@ -49,39 +49,38 @@ NUM, SYM = new(COL,{}), new(COL,{})   -- methods missing here: see COL
 -- What Num and Sym columns share: finding their best cut, and sending
 -- rows left or right of it. Uppercase name = Num, else Sym.
 function Col(  txt,at)
-  local c
   txt, at = txt or "N", at or 0
-  c = txt:byte(1)                       -- byte, not match: JIT-able
-  return (c >= 65 and c <= 90 and Num or Sym)(txt,at) end  -- A..Z: Num
+  return (txt:match("^%u") and Num or Sym)(txt,at) end
 
-local POOLS = setmetatable({},{__mode="k"})  -- mk -> spare summaries
-
--- Per label of this column, a summary of its rows' targets; then two
--- empty spares (seen, rest). Summaries are reused, not rebuilt: one
--- pool per mk (so per forest). One extra bin holds symbols outside the
+-- Fill bins, per label of this column, with summaries of its rows'
+-- targets; return two empty spares (seen, rest). Summaries are reset
+-- and reused, never rebuilt: millions are needed, and fresh tables
+-- here run 2-4 times slower. One extra bin holds symbols outside the
 -- retained labels.
-function COL.bins(i,rows,targets,mk)
-  local last,pool,label = #i.labels, POOLS[mk]
-  if not pool then pool = {}; POOLS[mk] = pool end
+function COL.bins(i,rows,targets,mk,bins)
+  local last,label = #i.labels
   for b = 1, last + 3 do
-    if pool[b] then pool[b]:reset() else pool[b] = mk() end end
+    if bins[b] then bins[b]:reset() else bins[b] = mk() end end
   for j, row in ipairs(rows) do
     label = row.labels[i.at]
-    if label > 0 then pool[label]:add(targets[j]) end end
-  return pool, pool[last+2], pool[last+3] end
+    if label > 0 then bins[label]:add(targets[j]) end end
+  return bins[last+2], bins[last+3] end
 
 function xpect(a,b)  -- size-weighted spread of two summaries
   return (a.n * a:div() + b.n * b:div()) / (a.n + b.n + 1e-32) end
 
-function COL.cuts(i,rows,targets,mk,leaf,best)
-  local last,bins,seen,rest,left,right = #i.labels
-  bins, seen, rest = i:bins(rows,targets,mk)
-  for b = 1, last + 1 do rest:fold(bins[b],1,rest) end
+-- This column's best legal cut: its bin and score, else nil.
+function COL.cuts(i,rows,targets,mk,bins,leaf)
+  local seen,rest,bin,score,left,right,s
+  seen, rest = i:bins(rows,targets,mk,bins)
+  for b = 1, #i.labels + 1 do rest:fold(bins[b],1,rest) end
   -- Numeric cuts shrink rest. Symbolic cuts use it as a fixed total.
-  for b = 1, last do
+  for b = 1, #i.labels do
     left, right = i:split_bin(bins[b],seen,rest)
     if leaf <= min(left.n,right.n) then
-      best(i,xpect(left,right),b) end end end
+      s = xpect(left,right)
+      if score == nil or s < score then bin, score = b, s end end end
+  return bin, score end
 
 function COL.goes_left(i,v,row)
   local label = row.labels[i.at]
@@ -94,28 +93,29 @@ function COL.split(i,v,rows)
   return yes, no end
 
 -- NUM --------------------------------------------------------------------
--- A numeric column, or a numeric target: count, mean, spread. Its
+-- A numeric column, or a numeric target: count, sum, sum of squares
+-- (totals add and subtract exactly; mean and spread are derived). Its
 -- labels are bin boundaries. Name ends in "-": a goal to minimize.
-function Num(txt,at)                        -- goal 0 if txt ends in "-"
-  return new(NUM,{at=at, txt=txt, n=0, isnum=true, mu=0, m2=0,
-                  goal=txt:byte(-1) == 45 and 0 or 1}) end
+function Num(txt,at)
+  return new(NUM,{at=at, txt=txt, n=0, isnum=true, total=0, squares=0,
+                  goal=txt:sub(-1) == "-" and 0 or 1}) end
 
 function NUM.add(i,v,  inc)
-  local d
   if v == "?" then return end
   inc = inc or 1
   i.n = i.n + inc
-  if i.n <= 0 then i.n, i.mu, i.m2 = 0, 0, 0; return end  -- removed all
-  d = v - i.mu
-  i.mu = i.mu + inc * d / i.n
-  i.m2 = max(0,i.m2 + inc * d * (v - i.mu)) end
+  if i.n <= 0 then return i:reset() end     -- removed all
+  i.total   = i.total + inc * v
+  i.squares = i.squares + inc * v * v end
 
-function NUM.mid(i)  return i.mu end
+function NUM.mid(i)  return i.n > 0 and i.total / i.n or 0 end
 
-function NUM.div(i)  return i.n < 2 and 0 or sqrt(i.m2 / (i.n - 1)) end
+function NUM.div(i)
+  if i.n < 2 then return 0 end
+  return sqrt(max(0,i.squares - i.total * i.total / i.n) / (i.n - 1)) end
 
 function NUM.norm(i,v)
-  local z = (v - i.mu) / (i:div() + 1e-32)
+  local z = (v - i:mid()) / (i:div() + 1e-32)
   z = max(-3,min(3,z))
   return 1 / (1 + math.exp(-1.7 * z)) end
 
@@ -134,19 +134,13 @@ function NUM.labels_for(i,n,rows)
 function NUM.label(i,v)  return max(1,bisect(i.labels,v,true)) end
 
 function NUM.fold(i,num,inc,u)
-  local n,mu,gap,between = i.n + inc * num.n
-  if n <= 0 then
-    u.n, u.mu, u.m2 = 0, 0, 0
-    return u end
-  mu = i.mu + inc * num.n * (num.mu - i.mu) / n
-  -- The gap uses the mean of the smaller summary.
-  gap = num.mu - (n < i.n and mu or i.mu)
-  between = min(n,i.n) * num.n * gap * gap / max(n,i.n)
-  u.m2 = max(0,i.m2 + inc * (num.m2 + between))
-  u.mu, u.n = mu, n
+  u.n       = i.n + inc * num.n
+  u.total   = i.total + inc * num.total
+  u.squares = i.squares + inc * num.squares
+  if u.n <= 0 then u:reset() end
   return u end
 
-function NUM.reset(i)  i.n, i.mu, i.m2 = 0, 0, 0 end
+function NUM.reset(i)  i.n, i.total, i.squares = 0, 0, 0 end
 
 function NUM.split_bin(i,bin,seen,rest)
   -- Move this bin from the right side to the left.
@@ -170,14 +164,6 @@ function SYM.mid(i)                         -- mode; ties go to the name
       best, most = v, c end end
   return best end
 
-function sum(t,fn,  iter)
-  local s=0;  for _, v in (iter or ipairs)(t) do s=s+fn(v) end
-  return s end
-
-function SYM.div(i)
-  local fn = function(m) return m > 0 and -(m / i.n*log(m /i.n)) or 0 end
-  return sum(i.has,fn,pairs) / LOG2 end
-
 function keys_by_count(counts)
   local keys = {}
   for key in pairs(counts) do push(keys,key) end
@@ -186,10 +172,18 @@ function keys_by_count(counts)
     return counts[a] > counts[b] end)
   return keys end
 
+function SYM.div(i)              -- sorted: same float sum on every lua
+  local e,p = 0
+  for _, k in ipairs(keys_by_count(i.has)) do
+    if i.has[k] > 0 then
+      p = i.has[k] / i.n
+      e = e - p * log(p) end end
+  return e / LOG2 end
+
 function SYM.labels_for(i,n)
-  local labels,ranked = {}, keys_by_count(i.has)
-  for j = 1, min(n - 1,#ranked) do
-    labels[j] = ranked[j] end
+  local labels,keys = {}, keys_by_count(i.has)
+  for j = 1, min(n - 1,#keys) do
+    labels[j] = keys[j] end
   return labels end
 
 function SYM.label(i,v)
@@ -204,7 +198,10 @@ function SYM.split_bin(i,bin,tmp,total)
 -- YS ---------------------------------------------------------------------
 -- Class counts, the target of a classifier: an array indexed by label
 -- 1..nk.
-function Ys(nk)  return new(YS,{nk=nk, has={}}):reset() end
+function Ys(nk)
+  local has = {}
+  for j = 1, nk do has[j] = 0 end
+  return new(YS,{nk=nk, n=0, has=has}) end
 
 function YS.add(i,v)
   if v > 0 then
@@ -233,8 +230,7 @@ function YS.fold(i,ys,inc,u)
 
 function YS.reset(i)
   for j = 1, i.nk do i.has[j] = 0 end
-  i.n = 0
-  return i end
+  i.n = 0 end
 
 -- TBL --------------------------------------------------------------------
 -- Rows and their columns. Header's last char: + or - a goal, ! the
@@ -261,10 +257,10 @@ function Tbl(rows)
   i:labelall()
   return i end
 
--- Add (inc=1) or remove (inc=-1) one row; forgets the cached mids.
+-- Add (inc=1) or remove (inc=-1) one row.
 function TBL.add(i,row,  inc)
   local j
-  inc, i._mids = inc or 1, nil
+  inc = inc or 1
   if inc > 0 then push(i.rows,row)
   else for at, r in ipairs(i.rows) do
          if r == row then j = at; break end end
@@ -272,9 +268,8 @@ function TBL.add(i,row,  inc)
   for _, col in ipairs(i.cols.all) do col:add(row[col.at],inc) end
   return row end
 
-function TBL.mids(i)                        -- centroid, cached
-  i._mids = i._mids or map(i.cols.all,function(col) return col:mid() end)
-  return i._mids end
+function TBL.mids(i)                        -- centroid
+  return map(i.cols.all,function(col) return col:mid() end) end
 
 function TBL.disty(i,row)
   local d,n,v = 0, 0
@@ -290,7 +285,7 @@ function tolabel(col,v)  return v == "?" and -1 or col:label(v) end
 function TBL.labelcols(i)
   local klass,cols = i.cols.klass, {}
   for j, col in ipairs(i.cols.x) do
-    col.labels = col:labels_for(the.bins,i.rows)
+    col.labels = col:labels_for(the.nbins,i.rows)
     cols[j] = col end
   i.nk = 0
   if klass and not klass.isnum then
@@ -308,37 +303,27 @@ function TBL.labelall(i)
 
 -- TREE -------------------------------------------------------------------
 -- Cut on the best column, send rows left or right, recurse.
-function argmost(better)
-  local best,score,detail
-  return function(x,s,d)
-    if x and (score == nil or better(s,score)) then
-      best, score, detail = x, s, d end
-    return best, score, detail end end
-
-function best_cut(xcols,rows,targets,mk,m,leaf)
-  local best,col,_,bin = argmost(function(a,b) return a < b end)
+function best_cut(xcols,rows,targets,mk,bins,m,leaf)
+  local best,bin,score,b,s
   for _, col in ipairs(pick(xcols,m)) do
-    col:cuts(rows,targets,mk,leaf,best) end
-  col, _, bin = best()
-  return col, bin end
+    b, s = col:cuts(rows,targets,mk,bins,leaf)
+    if b and (score == nil or s < score) then
+      best, bin, score = col, b, s end end
+  return best, bin end
 
-function adds(vs,  col,add)
-  col = col or Col()
-  add = add or col.add
-  for _, v in ipairs(vs) do add(col,v) end end
-
-function Tree(rows,y,xcols,mk,m,leaf,maxd,  lvl)
+function Tree(rows,y,xcols,mk,m,leaf,maxd,  bins,lvl)
   local targets,i,col,v,yes,no = map(rows,y)
-  lvl, i = lvl or 0, new(TREE,{ys=mk()})
-  if lvl < maxd then col, v = best_cut(xcols,rows,targets,mk,m,leaf) end
+  bins, lvl, i = bins or {}, lvl or 0, new(TREE,{ys=mk()})
+  if lvl < maxd then
+    col, v = best_cut(xcols,rows,targets,mk,bins,m,leaf) end
   if col then
     yes, no = col:split(v,rows)
     if min(#yes,#no) >= max(1,leaf) then
       i.col, i.v = col, v
       i.at, i.isnum = col.at, col.isnum   -- copies, for leaf_of's walk
-      i.yes = Tree(yes,y,xcols,mk,m,leaf,maxd,lvl + 1)
-      i.no  = Tree(no,y,xcols,mk,m,leaf,maxd,lvl + 1) end end
-  adds(targets,i.ys)
+      i.yes = Tree(yes,y,xcols,mk,m,leaf,maxd,bins,lvl + 1)
+      i.no  = Tree(no,y,xcols,mk,m,leaf,maxd,bins,lvl + 1) end end
+  for _, v in ipairs(targets) do i.ys:add(v) end
   return i end
 
 function TREE.leaf_of(i,row)
@@ -353,28 +338,25 @@ function TREE.leaf_of(i,row)
 -- FOREST -----------------------------------------------------------------
 -- Many trees, each on a random half of (capped) rows; they vote.
 function capped(rows,y,n,  nk)
-  local shuffled,kept,counts,label = shuffle(rows), {}
-  if not nk then
-    for j = 1, min(n,#shuffled) do kept[j] = shuffled[j] end
-    return kept end
-  counts = {}
-  for _, row in ipairs(shuffled) do
+  local kept,counts,label = {}, {}
+  if not nk then return pick(rows,n) end
+  for _, row in ipairs(shuffle(rows)) do
     label = y(row)
     counts[label] = (counts[label] or 0) + 1
-    if counts[label] <= n then
-      push(kept,row) end end
+    if counts[label] <= n then push(kept,row) end end
   return kept end
 
 function Forest(tb,rows,y,  mk)
-  local xcols,i,nk,m,cap,sample = tb.cols.x, new(FOREST,{})
+  -- bins: scratch summaries, shared by all this forest's trees.
+  local xcols,i,bins,nk,m,cap,sample = tb.cols.x, new(FOREST,{}), {}
   mk = mk or function() return Ys(tb.nk) end
   nk = mk().nk
   m = the.rf and nk and ceil(sqrt(#xcols)) or nil
-  if nk then cap = the.cap else cap = the.rcap end
-  if cap and cap ~= 0 then rows = capped(rows,y,cap,nk) end
+  cap = nk and the.cap or the.rcap
+  if cap ~= 0 then rows = capped(rows,y,cap,nk) end
   for j = 1, the.trees do
     sample = the.trees == 1 and rows or pick(rows,floor(#rows / 2))
-    i[j] = Tree(sample,y,xcols,mk,m,the.leaf,the.maxd) end
+    i[j] = Tree(sample,y,xcols,mk,m,the.leaf,the.maxd,bins) end
   return i end
 
 function FOREST.vote(i,row)
@@ -421,21 +403,24 @@ function ask(both,best,rest,row,y)       -- label row; best keeps top
       if y(r) > y(worst) then worst = r end end
     best:add(rest:add(worst),-1) end end
 
+-- The pool, re-sorted so the most promising row (nearest best,
+-- furthest from rest) sits last, where table.remove takes it.
+function ranked(pool,both,best,rest)
+  local bm,rm,dec = best:mids(), rest:mids()
+  dec = map(pool,function(r)
+    return {distx(both,r,rm) - distx(both,r,bm), r} end)
+  table.sort(dec,function(p,q) return p[1] < q[1] end)
+  return map(dec,function(pr) return pr[2] end) end
+
 function acquire(tb,y,warm,budget,smart)
-  local pool,head,both,best,rest,bm,rm,dec
-  pool = shuffle(tb.rows)
-  for j = #pool, the.pool + 1, -1 do pool[j] = nil end
+  local pool,head,both,best,rest
+  pool = pick(tb.rows,the.pool)
   head = {tb.cols.names}
   both, best, rest = Tbl(head), Tbl(head), Tbl(head)
   for _ = 1, warm do
     ask(both,best,rest,table.remove(pool),y) end
   while #both.rows < budget and #pool > 0 do
-    if smart then                           -- key each row once
-      bm, rm = best:mids(), rest:mids()
-      dec = map(pool,function(r)
-        return {distx(both,r,rm) - distx(both,r,bm), r} end)
-      table.sort(dec,function(p,q) return p[1] < q[1] end)
-      for j, pr in ipairs(dec) do pool[j] = pr[2] end end
+    if smart then pool = ranked(pool,both,best,rest) end
     ask(both,best,rest,table.remove(pool),y) end
   return both, best, rest end
 
@@ -487,11 +472,11 @@ function shuffle(t)
     u[k] = t[j] end
   return u end
 
+-- The first n (default: all) of t, shuffled.
 function pick(t,  n)
   local u = {}
   n = n and n < #t and n or #t
-  if n <= 0 then return u end
-  if n < #t then t = shuffle(t) end
+  t = shuffle(t)
   for j = 1, n do u[j] = t[j] end
   return u end
 
