@@ -51,11 +51,22 @@ funtest: ## transpile balsa.fun to lua, then run the full test rig on it
 
 Bin ?= /opt/homebrew/bin
 
+install: vim install-fun ## new machine: everything, one command
+
 install-fun: ## link the fun runner onto the PATH (Bin=)
 	ln -sf $(PWD)/fun $(Bin)/fun
 	echo 'now "#!/usr/bin/env fun" scripts run anywhere'
 
-vim: ## install .fun syntax + filetype into nvim and vim
+# config/ is generated from this Makefile's comment blocks (see mark)
+config/syntax/fun.vim: $(Here)/Makefile
+	mkdir -p config/syntax
+	$(call mark,fun.vim) > $@
+
+config/fun-ftdetect.vim: $(Here)/Makefile
+	mkdir -p config
+	$(call mark,fun-ftdetect.vim) > $@
+
+vim: config/syntax/fun.vim config/fun-ftdetect.vim ## install .fun syntax + filetype into nvim and vim
 	mkdir -p ~/.config/nvim/syntax ~/.config/nvim/ftdetect \
 	         ~/.vim/syntax ~/.vim/ftdetect
 	cp config/syntax/fun.vim ~/.config/nvim/syntax/fun.vim
@@ -177,7 +188,7 @@ fig1: ## the LOC wrapfig + the line-count macros (the old 4-panel fig1 dissolved
 
 reg: regfigs allfigs actfig ablfig actdelta regtex pricetex fig1 ## every generated number in the paper, recomputed
 
-sh: $(Tmp)/bashrc $(Tmp)/nvim.lua ## bash with our prompt; vi = clean nvim
+sh: $(Tmp)/bashrc $(Tmp)/nvim.lua config/syntax/fun.vim ## bash with our prompt; vi = clean nvim
 	bash --rcfile $(Tmp)/bashrc -i
 
 $(Tmp):
@@ -257,3 +268,49 @@ optfigs: ## redraw the three optimization figures from runs/opt.csv
 	MOOTOPT=$(HOME)/gits/moot/optimize FOLDERS=$(NOSE) \
 	  TITLE="24 non-SE sets" $(PY) -B optplot.py \
 	  runs/opt.csv ens-tree-opt-noxse.png
+
+#<fun.vim>
+# " fun.vim: the .fun dialect -- lua with fun{}, no then/do/end/local.
+# " (c) 2026 Tim Menzies, MIT license
+# if exists("b:current_syntax") | finish | endif
+#
+# syn keyword funKeyword   fun let return if else elseif for while in break
+# syn keyword funOperator  and or not
+# syn keyword funConstant  true false nil
+# syn keyword funBuiltin   table math string io os ipairs pairs print
+# syn keyword funBuiltin   tostring tonumber type require setmetatable
+# syn keyword funTodo      TODO FIXME XXX contained
+#
+# " fun NAME(...)  -- highlight the name
+# syn match funFunction    "\<fun\>\s\+\zs[A-Za-z_][A-Za-z0-9_.]*"
+#
+# " ALLCAPS = a class's method table (TBL, NUM, ...); defined after
+# " funFunction so TBL wins in "fun TBL.labelall"
+# syn match funClass       "\<[A-Z][A-Z0-9_]\+\>"
+#
+# syn match funNumber      "\<\d\+\%(\.\d*\)\?\%([eE][+-]\?\d\+\)\?\>"
+# syn match funNumber      "\<0[xX]\x\+\>"
+# syn match funNumber      "\<\.\d\+\>"
+#
+# syn region funString     start=+"+ skip=+\\"+ end=+"+ oneline
+# syn region funString     start=+'+ skip=+\\'+ end=+'+ oneline
+# syn region funString     start="\[\[" end="\]\]"
+#
+# syn match  funComment    "--.*$" contains=funTodo
+# syn region funComment    start="--\[\[" end="\]\]" contains=funTodo
+#
+# hi def link funKeyword   Keyword
+# hi def link funOperator  Operator
+# hi def link funConstant  Constant
+# hi def link funBuiltin   Identifier
+# hi def link funFunction  Function
+# hi def link funClass     PreProc
+# hi def link funNumber    Number
+# hi def link funString    String
+# hi def link funComment   Comment
+# hi def link funTodo      Todo
+#
+# let b:current_syntax = "fun"
+
+#<fun-ftdetect.vim>
+# au BufRead,BufNewFile *.fun setfiletype fun
