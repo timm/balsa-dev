@@ -5,6 +5,7 @@
 # in yue, "-- NAME -----" in lua) starts a block with the next pale
 # background.
 # Usage: python3 hi.py COLS FILE... > index.html
+# COLS: a number caps the columns; auto = as many 80ch as fit.
 import re, sys, html
 
 LISP_KW = ("defun defmacro defmethod defm defstruct defvar defparameter "
@@ -88,8 +89,9 @@ def paint(path):
   print('<h2 style="font:italic 11pt Times New Roman,serif;margin:.4em 0">'
         '%s</h2>' % path.split("/")[-1])
   print('<pre style="font:6.5pt/1.4 JetBrains Mono,Monaco,Menlo,monospace;'
-        'color:#1f2328;columns:%s 80ch;column-gap:2em;'
-        'column-rule:1px solid #dddddd">' % cols)
+        'color:#1f2328;columns:%s;column-gap:2em;'
+        'column-rule:1px solid #dddddd">'
+        % ("80ch" if cols == "auto" else cols + " 80ch"))
   bg, k = "#ffffff", 0
   for n, (raw, line) in enumerate(zip(src.split("\n"), out.split("\n")), 1):
     if banner(raw, lang): bg, k = BG[k % len(BG)], k + 1

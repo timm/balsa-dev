@@ -112,11 +112,11 @@ Rock ?= $(HOME)/gh/balsa
 
 docs: ## render balsa.fun + balsa.lua + balsa_eg.lua into docs/balsa.html
 	mkdir -p docs
-	python3 hi.py 3 balsa.fun balsa.lua balsa_eg.lua > docs/balsa.html
+	python3 hi.py auto balsa.fun balsa.lua balsa_eg.lua > docs/balsa.html
 
 fundocs: ## render balsa.fun (and its tooling) into docs/fun.html
 	mkdir -p docs
-	python3 hi.py 3 balsa.fun fun2lua.lua fun.lua > docs/fun.html
+	python3 hi.py auto balsa.fun fun2lua.lua fun.lua > docs/fun.html
 
 look: docs ## render the docs, then open them in the browser
 	open docs/balsa.html 2>/dev/null || xdg-open docs/balsa.html

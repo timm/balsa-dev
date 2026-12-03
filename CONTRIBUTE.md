@@ -45,13 +45,15 @@ return _ENV
 - Private environment, standard-global fallback. Module functions are
   bare `function name(...)`; `return _ENV` exports them all. File-level
   state that callers must not touch is `local`.
-- Group by class (COL, NUM, SYM, YS, TBL, TREE, FOREST...), then the
-  utilities. A helper only one class calls sits with that class, just
-  before its first use. Each group opens with a banner to column 75:
+- Group by exposition, the order a reader meets the ideas: CONFIG,
+  DATA, LABELS, HOT PATH (every measured speed trick, together, with
+  its receipts), GROW, SUMMARIES, ACQUIRE, then the utilities. A
+  helper sits just before its first use in that story. Each section
+  opens with a banner to column 75:
 
   ```lua
-  -- NUM --------------------------------------------------------------
-  -- One or two lines: what this kind is for.
+  -- LABELS ------------------------------------------------------------
+  -- One or two lines: this chapter's idea.
   ```
 
 ## Objects
@@ -85,7 +87,7 @@ signature and you know what to pass:
 | `i`           | self, always; nothing else, ever         |
 | `num`         | a `Num`                                  |
 | `sym`         | a `Sym`                                  |
-| `ys`          | a `Ys` (class counts)                    |
+| `ys`          | a target summary (Num, or a Sym of class counts) |
 | `mk`          | a function that makes an empty summary   |
 | `targets`     | each row's y value, in row order         |
 | `col`         | either one (`Num` or `Sym`)              |
@@ -95,8 +97,7 @@ signature and you know what to pass:
 | `label`       | a value's small integer bin              |
 | `s`           | a string                                 |
 | `n`           | a count or other number                  |
-| `t`           | a table in                               |
-| `out`         | the table being built and returned       |
+| `t`, `u`      | a table in, a table being built out      |
 | `fn`          | a function                               |
 | `j`, `k`      | loop indexes                             |
 
@@ -112,7 +113,7 @@ something renamed.
   all optional. Never `function f(a, b)`. So the gap in a signature
   is the one place a reader sees where required ends.
 - One `local` line right after the header for the remaining
-  scratch, as in `local out,k` in `shuffle`. Assign where the value means
+  scratch, as in `local u,k` in `shuffle`. Assign where the value means
   something. Let loops scope their own variables.
 - One-liners keep two spaces between header and body:
   `function NUM.mid(i)  return i.mu end`.

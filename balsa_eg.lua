@@ -256,9 +256,11 @@ function fakereg(n)
     rows[#rows + 1] = {a, rand(100), 2 * a + rand(5)} end
   return Tbl(rows) end
 
-function klassof(tb)
+function klassof(tb)  -- unknown class: "?", which a Sym skips
   local at = tb.cols.klass.at
-  return function(row) return row.labels[at] end end
+  return function(row)
+    local b = row.labels[at]
+    return b > 0 and b or "?" end end
 
 function halves(rows)
   local u,v = {}, {}
@@ -332,12 +334,12 @@ eg["--symlabels"] = function()
          and sym:label("a") == 3 and sym:label("zz") == 3)
   print("symlabels: commonest first; the rest share one label") end
 
-eg["--ys"] = function()
-  local ys,u = Ys(2)
-  for _, v in ipairs{1,1,2,2} do ys:add(v) end
-  u = ys:fold(ys,-1,Ys(2))
-  assert(ys:mid() == 1 and math.abs(ys:div() - 1) < 1e-9 and u.n == 0)
-  print("ys: class counts, entropy in bits, fold out to empty") end
+eg["--symfold"] = function()
+  local a,u = Sym()
+  for _, v in ipairs{1,1,2,2} do a:add(v) end
+  u = a:fold(a,-1,Sym())
+  assert(a:mid() == 1 and math.abs(a:div() - 1) < 1e-9 and u.n == 0)
+  print("symfold: class counts; folding a Sym out empties it") end
 
 eg["--cols"] = function()
   local c = Cols{"Age","job","Price-","Mpg+","idX","klass!"}
@@ -382,14 +384,14 @@ eg["--bestcut"] = function()
   local tb,y,col = fake(200)
   y = klassof(tb)
   col = best_cut(tb.cols.x,tb.rows,map(tb.rows,y),
-                 function() return Ys(tb.nk) end,{},nil,2)
+                 Sym,{},nil,2)
   assert(col.txt == "A")
   print("bestcut: picks the one column that matters") end
 
 eg["--tree"] = function()
   local tb,y,tree,wrong = fake(200)
   y = klassof(tb)
-  tree = Tree(tb.rows,y,tb.cols.x,function() return Ys(tb.nk) end,
+  tree = Tree(tb.rows,y,tb.cols.x,Sym,
               nil,2,30)
   wrong = 0
   for _, row in ipairs(tb.rows) do

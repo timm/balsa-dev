@@ -61,7 +61,9 @@ action("--replay", function(dat)
   say("#1:q16 n30 ")
   folds(dat,root("classify"),function(s,tb,test,train,ids)
     local at,y,out,secs = tb.cols.klass.at
-    y = function(row) return row.labels[at] end
+    y = function(row)  -- unknown class: "?", which a Sym skips
+      local b = row.labels[at]
+      return b > 0 and b or "?" end
     out, secs = timed(function()
       return aucs(Forest(tb,train,y):votes(test,y)) end)
     say(fmt("%s|%.3f %.3f |%.3f %.3f |%s ",s,out[1],out[2],
