@@ -113,11 +113,10 @@ function optimize(tb,train,test,rank,smart)
   y = function(r) return tb:disty(r) end
   both = acquire(tb,y,the.warm,the.budget - the.check,smart)
   key = rank(tb,both)
-  top = map(test,function(r) return {key(r), r} end)
-  table.sort(top,function(p,q) return p[1] < q[1] end)
-  got = top[1][2]
+  top = keysort(test,key)
+  got = top[1]
   for j = 2, math.min(the.check,#top) do
-    if y(top[j][2]) < y(got) then got = top[j][2] end end
+    if y(top[j]) < y(got) then got = top[j] end end
   return scorer(tb,y)(got) end
 
 -- m x n folds from the shared rand (not balsa_eg's private xval).

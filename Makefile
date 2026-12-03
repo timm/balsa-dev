@@ -36,10 +36,32 @@ Csvs  := $(wildcard $(Moot)/$(Task)/*.csv $(Moot)/$(Task)/*/*.csv)
 Sets  ?= $(Csvs:$(Moot)/%.csv=%)
 
 .DELETE_ON_ERROR:
-.PHONY: test demo cache run FORCE
+.PHONY: test demo cache run funtest vim FORCE
 
 test: ## balsa's tests, under luajit and lua
 	luajit balsa_eg.lua --all && lua balsa_eg.lua --all
+
+Funtmp := /tmp/balsa-funtest
+
+funtest: ## transpile balsa.fun to lua, then run the full test rig on it
+	mkdir -p $(Funtmp)
+	luajit fun2lua.lua balsa.fun > $(Funtmp)/balsa.lua
+	cd $(Funtmp) && luajit $(PWD)/balsa_eg.lua --all \
+	             && lua    $(PWD)/balsa_eg.lua --all
+
+Bin ?= /opt/homebrew/bin
+
+install-fun: ## link the fun runner onto the PATH (Bin=)
+	ln -sf $(PWD)/fun $(Bin)/fun
+	echo 'now "#!/usr/bin/env fun" scripts run anywhere'
+
+vim: ## install .fun syntax + filetype into nvim and vim
+	mkdir -p ~/.config/nvim/syntax ~/.config/nvim/ftdetect \
+	         ~/.vim/syntax ~/.vim/ftdetect
+	cp config/syntax/fun.vim ~/.config/nvim/syntax/fun.vim
+	cp config/syntax/fun.vim ~/.vim/syntax/fun.vim
+	cp config/fun-ftdetect.vim ~/.config/nvim/ftdetect/fun.vim
+	cp config/fun-ftdetect.vim ~/.vim/ftdetect/fun.vim
 
 Demo ?= $(Moot)/classify/diabetes.csv
 
@@ -77,9 +99,13 @@ include rivals/rivals.mk
 
 Rock ?= $(HOME)/gh/balsa
 
-docs: ## render balsa.lua + balsa_eg.lua 3-col into docs/balsa.html
+docs: ## render balsa.fun + balsa.lua + balsa_eg.lua into docs/balsa.html
 	mkdir -p docs
-	python3 hi.py 3 balsa.lua balsa_eg.lua > docs/balsa.html
+	python3 hi.py 3 balsa.fun balsa.lua balsa_eg.lua > docs/balsa.html
+
+fundocs: ## render balsa.fun (and its tooling) into docs/fun.html
+	mkdir -p docs
+	python3 hi.py 3 balsa.fun fun2lua.lua fun.lua > docs/fun.html
 
 look: docs ## render the docs, then open them in the browser
 	open docs/balsa.html 2>/dev/null || xdg-open docs/balsa.html
@@ -184,7 +210,8 @@ $(Tmp)/bashrc:   $(Here)/Makefile | $(Tmp) ; $(call mark,bashrc)   > $@
 # vim.opt.directory   = "{Tmp}/swap"
 # vim.opt.backupdir   = "{Tmp}/backup"
 # vim.opt.statusline  = "%f %m %r %=%l:%c"
-# vim.filetype.add { extension = { yue = "lua" } }  -- rough but close
+# vim.filetype.add { extension = { yue = "lua", fun = "fun" } }
+# vim.opt.runtimepath:append("{Here}/config")  -- syntax/fun.vim
 # vim.cmd [[autocmd BufReadPost * silent! normal! g`"]]
 # vim.cmd [[syntax on]]
 # vim.cmd [[colorscheme lunaperche]]

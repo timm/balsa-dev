@@ -16,6 +16,8 @@ YUE_KW = ("and break continue do else elseif export false for from "
       "unless until when while with")
 LUA_KW = ("and break do else elseif end false for function goto if in "
       "local nil not or repeat return then true until while")
+FUN_KW = ("and break else elseif false for fun if in let nil not or "
+      "return true while")
 PY_KW = ("def class return if elif else for while in not and or is "
       "None True False import from global try except with as lambda "
       "yield pass continue break")
@@ -41,6 +43,14 @@ RULES = dict(
         ("kw",  r"(?<![\w.])(?:%s)(?![\w])" %
                 "|".join(LUA_KW.split())),
         ("num", r"(?<![\w.])\d+\.?\d*(?![\w])")],
+  fun =[("str", r'\[\[[\s\S]*?\]\]|"(?:\\.|[^"\\\n])*"'
+                r"|'(?:\\.|[^'\\\n])*'"),
+        ("com", r"--.*"),
+        ("key", r"(?<![\w.])[A-Z][A-Z0-9_]+(?![\w])"),
+        ("fun", r"(?<=fun )[\w.:]+"),
+        ("kw",  r"(?<![\w.])(?:%s)(?![\w])" %
+                "|".join(FUN_KW.split())),
+        ("num", r"(?<![\w.])\d+\.?\d*(?![\w])")],
   yue =[("str", r'"(?:\\.|[^"\\])*"'),
         ("com", r"--.*"),
         ("fun", r"^[A-Za-z_]\w*(?= *= *(?:\([^)]*\) *)?->)"),
@@ -57,10 +67,12 @@ def banner(line, lang):
   if lang == "lisp": return line.startswith(";;;;")
   if lang == "yue":  return line.startswith("----")
   if lang == "lua":  return re.match(r"-- \S.*-{5,}$", line) is not None
+  if lang == "fun":  return re.match(r"-- \S.*-{5,}$", line) is not None
   return line.startswith("# ") and line[2:3].isupper()
 
 def paint(path):
   lang = ("yue" if path.endswith(".yue") else
+          "fun" if path.endswith(".fun") else
           "lua" if path.endswith(".lua") else
           "py" if path.endswith(".py") else "lisp")
   pat  = re.compile("|".join("(?P<%s>%s)" % kv for kv in RULES[lang]), re.M)

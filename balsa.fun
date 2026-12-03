@@ -1,5 +1,5 @@
 -- vim: set ts=2 sw=2 sts=2 et cc=75:
-help = [[
+let help = [[
 balsa: csv data, bins, decision trees, forests, active learning
 (c) 2026 Tim Menzies <timm@ieee.org>, MIT license
 
@@ -21,27 +21,31 @@ Active learning options:
   -e --bexp=.5          best keeps (labelled rows)^bexp
   -p --p=2              Minkowski exponent for distx
 ]]
--- balsa.fun: balsa.lua in a theoretical dialect. fun{} not
--- function..end; scratch vars sit after the gap in a header;
--- `for v in *t` walks a list's values, `for j,v in *t` adds the
--- index, `for k,v in t` walks a map. return stays. Nothing else
--- changes: same names, same comments, same algorithm.
-floor, ceil, sqrt = math.floor, math.ceil, math.sqrt
-max,min,log,LOG2 = math.max, math.min, math.log, math.log(2)
-abs = math.abs
+-- Style: see CONTRIBUTE.md. Its rig, balsa_eg.lua, runs it.
+-- Dialect (.fun): fun{} not function..end; a block's { } not
+-- then/do/end; let not local; for v in *t walks a list's values,
+-- for j,v in *t adds the index, for k,v in t walks a map.
+-- fun2lua.lua turns this file back into plain Lua;
+-- fun.lua runs it: luajit fun.lua FILE.fun [args].
+let _ENV = setmetatable({},{__index = _G or _ENV})
+if setfenv { setfenv(1,_ENV) }
 
-fun new(mt,t) { mt.__index = mt; return setmetatable(t,mt) }
+let floor, ceil, sqrt = math.floor, math.ceil, math.sqrt
+let max,min,log,LOG2 = math.max, math.min, math.log, math.log(2)
+let abs = math.abs
+
+fun new(mt,t) {  mt.__index = mt; return setmetatable(t,mt) }
 
 -- Config: every --key=value in the help string is a default.
 fun coerce(s) {
   return tonumber(s) or s=="true" or (s~="false" and s) }
 
-fun settings(txt,  u) {
-  u = {}
-  for k, v in txt:gmatch("%-%-(%w+)=(%S+)") { u[k] = coerce(v) }
-  return u }
+fun settings(txt) {
+  let out = {}
+  for k, v in txt:gmatch("%-%-(%w+)=(%S+)") { out[k] = coerce(v) }
+  return out }
 
-the = settings(help)
+_ENV.help, the = help, settings(help)
 
 COL, YS, TBL, TREE, FOREST = {}, {}, {}, {}, {}
 NUM, SYM = new(COL,{}), new(COL,{})   -- methods missing here: see COL
@@ -58,21 +62,21 @@ fun Col(  txt,at) {
 -- and reused, never rebuilt: millions are needed, and fresh tables
 -- here run 2-4 times slower. One extra bin holds symbols outside the
 -- retained labels.
-fun COL.bins(i,rows,targets,mk,bins,  last,label) {
-  last = #i.labels
-  for b = 1, last + 3 {
-    if bins[b] { bins[b]:reset() } else { bins[b] = mk() } }
+fun COL.bins(i,rows,targets,mk,bins) {
+  let last,b = #i.labels
+  for j = 1, last + 3 {
+    if bins[j] { bins[j]:reset() } else { bins[j] = mk() }}
   for j, row in *rows {
-    label = row.labels[i.at]
-    if label > 0 { bins[label]:add(targets[j]) } }
+    b = row.labels[i.at]
+    if b > 0 { bins[b]:add(targets[j]) }}
   return bins[last+2], bins[last+3] }
 
 fun xpect(a,b) {  -- size-weighted spread of two summaries
   return (a.n * a:div() + b.n * b:div()) / (a.n + b.n + 1e-32) }
 
 -- This column's best legal cut: its bin and score, else nil.
-fun COL.cuts(i,rows,targets,mk,bins,leaf,  seen,rest,bin,score,
-                                           left,right,s) {
+fun COL.cuts(i,rows,targets,mk,bins,leaf) {
+  let seen,rest,bin,score,left,right,s
   seen, rest = i:bins(rows,targets,mk,bins)
   for b = 1, #i.labels + 1 { rest:fold(bins[b],1,rest) }
   -- Numeric cuts shrink rest. Symbolic cuts use it as a fixed total.
@@ -80,15 +84,15 @@ fun COL.cuts(i,rows,targets,mk,bins,leaf,  seen,rest,bin,score,
     left, right = i:split_bin(bins[b],seen,rest)
     if leaf <= min(left.n,right.n) {
       s = xpect(left,right)
-      if score == nil or s < score { bin, score = b, s } } }
+      if score == nil or s < score { bin, score = b, s }}}
   return bin, score }
 
-fun COL.goes_left(i,v,row,  label) {
-  label = row.labels[i.at]
-  return label < 0 or (i.isnum and label <= v or label == v) }
+fun COL.goes_left(i,v,row) {
+  let b = row.labels[i.at]
+  return b < 0 or (i.isnum and b <= v or b == v) }
 
-fun COL.split(i,v,rows,  yes,no) {
-  yes, no = {}, {}
+fun COL.split(i,v,rows) {
+  let yes,no = {}, {}
   for row in *rows {
     push(i:goes_left(v,row) and yes or no,row) }
   return yes, no }
@@ -109,39 +113,39 @@ fun NUM.add(i,v,  inc) {
   i.total   = i.total + inc * v
   i.squares = i.squares + inc * v * v }
 
-fun NUM.mid(i) { return i.n > 0 and i.total / i.n or 0 }
+fun NUM.mid(i) {  return i.n > 0 and i.total / i.n or 0 }
 
 fun NUM.div(i) {
   if i.n < 2 { return 0 }
   return sqrt(max(0,i.squares - i.total * i.total / i.n) / (i.n - 1)) }
 
-fun NUM.norm(i,v,  z) {
-  z = (v - i:mid()) / (i:div() + 1e-32)
+fun NUM.norm(i,v) {
+  let z = (v - i:mid()) / (i:div() + 1e-32)
   z = max(-3,min(3,z))
   return 1 / (1 + math.exp(-1.7 * z)) }
 
-fun NUM.labels_for(i,n,rows,  labels,values,v,last) {
-  labels, values = {}, {}
+fun NUM.labels_for(i,n,rows) {
+  let out,vs,v,last = {}, {}
   for row in *rows {
     v = row[i.at]
-    if v ~= "?" { push(values,v) } }
-  if #values == 0 { return labels }
-  table.sort(values)
+    if v ~= "?" { push(vs,v) }}
+  if #vs == 0 { return out }
+  table.sort(vs)
   for j = 0, n - 1 {
-    v = values[1 + floor(j * #values / n)]
-    if v ~= last { last = push(labels,v) } }
-  return labels }
+    v = vs[1 + floor(j * #vs / n)]
+    if v ~= last { last = push(out,v) }}
+  return out }
 
-fun NUM.label(i,v) { return max(1,bisect(i.labels,v,true)) }
+fun NUM.label(i,v) {  return max(1,bisect(i.labels,v,true)) }
 
-fun NUM.fold(i,num,inc,u) {
-  u.n       = i.n + inc * num.n
-  u.total   = i.total + inc * num.total
-  u.squares = i.squares + inc * num.squares
-  if u.n <= 0 { u:reset() }
-  return u }
+fun NUM.fold(i,num,inc,out) {
+  out.n       = i.n + inc * num.n
+  out.total   = i.total + inc * num.total
+  out.squares = i.squares + inc * num.squares
+  if out.n <= 0 { out:reset() }
+  return out }
 
-fun NUM.reset(i) { i.n, i.total, i.squares = 0, 0, 0 }
+fun NUM.reset(i) {  i.n, i.total, i.squares = 0, 0, 0 }
 
 fun NUM.split_bin(i,bin,seen,rest) {
   -- Move this bin from the right side to the left.
@@ -150,7 +154,7 @@ fun NUM.split_bin(i,bin,seen,rest) {
 -- SYM --------------------------------------------------------------------
 -- A symbolic column: counts per value. Its labels are its commonest
 -- values.
-fun Sym(txt,at) { return new(SYM,{at=at, txt=txt, n=0, has={}}) }
+fun Sym(txt,at) {  return new(SYM,{at=at, txt=txt, n=0, has={}}) }
 
 fun SYM.add(i,v,  inc) {
   if v == "?" { return }
@@ -158,38 +162,37 @@ fun SYM.add(i,v,  inc) {
   i.n = i.n + inc
   i.has[v] = (i.has[v] or 0) + inc }
 
-fun SYM.mid(i,  best,most) {       -- mode; ties go to the name
-  best, most = nil, -1
+fun SYM.mid(i) {                         -- mode; ties go to the name
+  let best,most = nil, -1
   for v, c in i.has {
     if c > most or (c == most and tostring(v) < tostring(best)) {
-      best, most = v, c } }
+      best, most = v, c }}
   return best }
 
-fun keys_by_count(counts,  keys) {
-  keys = {}
-  for key in counts { push(keys,key) }
-  table.sort(keys,fun(a,b) {
+fun keys_by_count(counts) {
+  let out = {}
+  for k in counts { push(out,k) }
+  return sort(out,fun(a,b) {
     if counts[a] == counts[b] { return tostring(a) < tostring(b) }
-    return counts[a] > counts[b] })
-  return keys }
+    return counts[a] > counts[b] }) }
 
-fun SYM.div(i,  e,p) {           -- sorted: same float sum on every lua
-  e = 0
+fun SYM.div(i) {              -- sorted: same float sum on every lua
+  let e,p = 0
   for k in *keys_by_count(i.has) {
     if i.has[k] > 0 {
       p = i.has[k] / i.n
-      e = e - p * log(p) } }
+      e = e - p * log(p) }}
   return e / LOG2 }
 
-fun SYM.labels_for(i,n,  labels,keys) {
-  labels, keys = {}, keys_by_count(i.has)
+fun SYM.labels_for(i,n) {
+  let out,keys = {}, keys_by_count(i.has)
   for j = 1, min(n - 1,#keys) {
-    labels[j] = keys[j] }
-  return labels }
+    out[j] = keys[j] }
+  return out }
 
 fun SYM.label(i,v) {
   for j, label in *i.labels {
-    if label == v { return j } }
+    if label == v { return j }}
   return #i.labels + 1 }
 
 fun SYM.split_bin(i,bin,tmp,total) {
@@ -199,35 +202,35 @@ fun SYM.split_bin(i,bin,tmp,total) {
 -- YS ---------------------------------------------------------------------
 -- Class counts, the target of a classifier: an array indexed by label
 -- 1..nk.
-fun Ys(nk,  has) {
-  has = {}
+fun Ys(nk) {
+  let has = {}
   for j = 1, nk { has[j] = 0 }
   return new(YS,{nk=nk, n=0, has=has}) }
 
 fun YS.add(i,v) {
   if v > 0 {
     i.has[v] = i.has[v] + 1
-    i.n = i.n + 1 } }
+    i.n = i.n + 1 }}
 
-fun YS.mid(i,  best,most) {
-  best, most = nil, -1
+fun YS.mid(i) {
+  let best,most = nil, -1
   for j = 1, i.nk {
     if i.has[j] > most {
-      best, most = j, i.has[j] } }
+      best, most = j, i.has[j] }}
   return best }
 
-fun YS.div(i,  s) {
-  s = 0
+fun YS.div(i) {
+  let s = 0
   if i.n < 2 { return 0 }
   for c in *i.has {
-    if c > 0 { s = s - c * log(c) } }
+    if c > 0 { s = s - c * log(c) }}
   return (s / i.n + log(i.n)) / LOG2 }
 
-fun YS.fold(i,ys,inc,u) {
+fun YS.fold(i,ys,inc,out) {
   for j = 1, i.nk {
-    u.has[j] = i.has[j] + inc * ys.has[j] }
-  u.n = i.n + inc * ys.n
-  return u }
+    out.has[j] = i.has[j] + inc * ys.has[j] }
+  out.n = i.n + inc * ys.n
+  return out }
 
 fun YS.reset(i) {
   for j = 1, i.nk { i.has[j] = 0 }
@@ -238,53 +241,53 @@ fun YS.reset(i) {
 -- class, X skip. "?" cells are unknown. A row IS its csv cells (numeric
 -- indexes), plus one named field: labels, its label per x column.
 -- Known values get positive integer labels, and "?" is -1.
-GOAL = {["+"]=true, ["-"]=true, ["!"]=true}  -- a name's last char
+let GOAL = {["+"]=true, ["-"]=true, ["!"]=true}  -- a name's last char
 
-fun Cols(names,  all,x,y,klass,col,suffix) {
-  all, x, y = {}, {}, {}
+fun Cols(names) {
+  let all,x,y,klass,col,s = {}, {}, {}, nil
   for at, txt in *names { all[at] = Col(txt,at) }
   for j = #all, 1, -1 {
     col = all[j]
-    suffix = col.txt:sub(-1)
-    if suffix == "!" { klass = col }
-    if suffix ~= "X" { push(GOAL[suffix] and y or x,col) } }
-  return {names=names, all=all, x=x, y=y, klass=klass} }
+    s = col.txt:sub(-1)
+    if s == "!" { klass = col }
+    if s ~= "X" { push(GOAL[s] and y or x,col) }}
+  return {names=names, all=all, x=x, y=y, klass=klass}}
 
-fun Tbl(rows,  i) {
-  i = new(TBL,{cols=Cols(rows[1]), rows={}})
+fun Tbl(rows) {
+  let i = new(TBL,{cols=Cols(rows[1]), rows={}})
   for j = #rows, 2, -1 { push(i.rows,rows[j]) }
   for col in *i.cols.all {
-    for row in *i.rows { col:add(row[col.at]) } }
+    for row in *i.rows { col:add(row[col.at]) }}
   i:labelall()
   return i }
 
 -- Add (inc=1) or remove (inc=-1) one row.
-fun TBL.add(i,row,  inc,j) {
+fun TBL.add(i,row,  inc) {
+  let j
   inc = inc or 1
-  if inc > 0 { push(i.rows,row) }
-  else {
-    for at, r in *i.rows {
-      if r == row { j = at; break } }
-    table.remove(i.rows,j) }
+  if inc > 0 { push(i.rows,row)
+  } else { for at, r in *i.rows {
+         if r == row { j = at; break }}
+       table.remove(i.rows,j) }
   for col in *i.cols.all { col:add(row[col.at],inc) }
   return row }
 
-fun TBL.mids(i) {                           -- centroid
+fun TBL.mids(i) {                        -- centroid
   return map(i.cols.all,fun(col) { return col:mid() }) }
 
-fun TBL.disty(i,row,  d,n,v) {
-  d, n = 0, 0
+fun TBL.disty(i,row) {
+  let d,n,v = 0, 0
   for col in *i.cols.y {
     v = row[col.at]
     if v ~= "?" {
       d = d + ((col:norm(v) - col.goal) ^ 2)
-      n = n + 1 } }
+      n = n + 1 }}
   return (d / max(n,1)) ^ 0.5 }
 
-fun tolabel(col,v) { return v == "?" and -1 or col:label(v) }
+fun tolabel(col,v) {  return v == "?" and -1 or col:label(v) }
 
-fun TBL.labelcols(i,  klass,cols) {
-  klass, cols = i.cols.klass, {}
+fun TBL.labelcols(i) {
+  let klass,cols = i.cols.klass, {}
   for j, col in *i.cols.x {
     col.labels = col:labels_for(the.nbins,i.rows)
     cols[j] = col }
@@ -295,25 +298,25 @@ fun TBL.labelcols(i,  klass,cols) {
     i.nk = #klass.labels }
   return cols }
 
-fun TBL.labelall(i,  cols) {
-  cols = i:labelcols()
+fun TBL.labelall(i) {
+  let cols = i:labelcols()
   for row in *i.rows {
     row.labels = {}
     for col in *cols {
-      row.labels[col.at] = tolabel(col,row[col.at]) } } }
+      row.labels[col.at] = tolabel(col,row[col.at]) }}}
 
 -- TREE -------------------------------------------------------------------
 -- Cut on the best column, send rows left or right, recurse.
-fun best_cut(xcols,rows,targets,mk,bins,m,leaf,  best,bin,score,b,s) {
+fun best_cut(xcols,rows,targets,mk,bins,m,leaf) {
+  let best,bin,score,b,s
   for col in *pick(xcols,m) {
     b, s = col:cuts(rows,targets,mk,bins,leaf)
     if b and (score == nil or s < score) {
-      best, bin, score = col, b, s } }
+      best, bin, score = col, b, s }}
   return best, bin }
 
-fun Tree(rows,y,xcols,mk,m,leaf,maxd,  bins,lvl,targets,i,col,v,
-                                       yes,no) {
-  targets = map(rows,y)
+fun Tree(rows,y,xcols,mk,m,leaf,maxd,  bins,lvl) {
+  let targets,i,col,v,yes,no = map(rows,y)
   bins, lvl, i = bins or {}, lvl or 0, new(TREE,{ys=mk()})
   if lvl < maxd {
     col, v = best_cut(xcols,rows,targets,mk,bins,m,leaf) }
@@ -323,32 +326,33 @@ fun Tree(rows,y,xcols,mk,m,leaf,maxd,  bins,lvl,targets,i,col,v,
       i.col, i.v = col, v
       i.at, i.isnum = col.at, col.isnum   -- copies, for leaf_of's walk
       i.yes = Tree(yes,y,xcols,mk,m,leaf,maxd,bins,lvl + 1)
-      i.no  = Tree(no,y,xcols,mk,m,leaf,maxd,bins,lvl + 1) } }
+      i.no  = Tree(no,y,xcols,mk,m,leaf,maxd,bins,lvl + 1) }}
   for v in *targets { i.ys:add(v) }
   return i }
 
-fun TREE.leaf_of(i,row,  labels,l) {
-  labels = row.labels     -- goes_left, inlined: no calls per node
+fun TREE.leaf_of(i,row) {
+  let labels,l = row.labels     -- goes_left, inlined: no calls per node
   while i.yes {
     l = labels[i.at]
-    if l < 0 { i = i.yes }
-    elseif i.isnum { i = l <= i.v and i.yes or i.no }
-    else { i = l == i.v and i.yes or i.no } }
+    if l < 0 { i = i.yes
+    } elseif i.isnum { i = l <= i.v and i.yes or i.no
+    } else { i = l == i.v and i.yes or i.no }}
   return i }
 
 -- FOREST -----------------------------------------------------------------
 -- Many trees, each on a random half of (capped) rows; they vote.
-fun capped(rows,y,n,  nk,kept,counts,label) {
-  kept, counts = {}, {}
+fun capped(rows,y,n,  nk) {
+  let out,counts,b = {}, {}
   if not nk { return pick(rows,n) }
   for row in *shuffle(rows) {
-    label = y(row)
-    counts[label] = (counts[label] or 0) + 1
-    if counts[label] <= n { push(kept,row) } }
-  return kept }
+    b = y(row)
+    counts[b] = (counts[b] or 0) + 1
+    if counts[b] <= n { push(out,row) }}
+  return out }
 
-fun Forest(tb,rows,y,  mk,xcols,i,nk,m,cap,sample,bins) {
-  xcols, i, bins = tb.cols.x, new(FOREST,{}), {}
+fun Forest(tb,rows,y,  mk) {
+  -- bins: scratch summaries, shared by all this forest's trees.
+  let xcols,i,bins,nk,m,cap,sample = tb.cols.x, new(FOREST,{}), {}
   mk = mk or fun() { return Ys(tb.nk) }
   nk = mk().nk
   m = the.rf and nk and ceil(sqrt(#xcols)) or nil
@@ -359,19 +363,20 @@ fun Forest(tb,rows,y,  mk,xcols,i,nk,m,cap,sample,bins) {
     i[j] = Tree(sample,y,xcols,mk,m,the.leaf,the.maxd,bins) }
   return i }
 
-fun FOREST.vote(i,row,  nk,h,w,ys) {
-  nk, h, w = i[1].ys.nk, {}, #i
+fun FOREST.vote(i,row) {
+  let nk,out,w,ys = i[1].ys.nk, {}, #i
   for tree in *i {
     ys = tree:leaf_of(row).ys
     for j = 1, nk {
-      h[j] = (h[j] or 0) + (ys.has[j] / ys.n / w) } }
-  return h }
+      out[j] = (out[j] or 0) + (ys.has[j] / ys.n / w) }}
+  return out }
 
 fun FOREST.votes(i,rows,y) {
-  return map(rows,fun(row) { return {y(row), i:vote(row)} }) }
+  return map(rows,fun(row) {
+    return {y(row), i:vote(row)}}) }
 
-fun FOREST.predict(i,row,  s) {
-  s = 0
+fun FOREST.predict(i,row) {
+  let s = 0
   for tree in *i { s = s + tree:leaf_of(row).ys:mid() }
   return s / #i }
 
@@ -379,38 +384,38 @@ fun FOREST.predict(i,row,  s) {
 -- Spend a label budget to find a good row: label the.warm random rows,
 -- then, until the.budget, the unlabelled row nearest best and furthest
 -- from rest. Best keeps the top (labelled)^the.bexp rows by y.
-fun gap(col,a,z) {                          -- 0..1 in one column; ? far
+fun gap(col,a,z) {                       -- 0..1 in one column; ? far
   if a == "?" and z == "?" { return 1 }
   if not col.isnum { return a ~= z and 1 or 0 }
   a = a ~= "?" and col:norm(a) or (col:norm(z) < .5 and 1 or 0)
   z = z ~= "?" and col:norm(z) or (a < .5 and 1 or 0)
   return abs(a - z) }
 
-fun distx(tb,row,point,  d,n) {             -- Minkowski over tb's x cols
-  d, n = 0, 0
+fun distx(tb,row,point) {                -- Minkowski over tb's x cols
+  let d,n = 0, 0
   for col in *tb.cols.x {
     d = d + gap(col,row[col.at],point[col.at]) ^ the.p
     n = n + 1 }
   return (d / max(n,1)) ^ (1 / the.p) }
 
-fun ask(both,best,rest,row,y,  worst) {  -- label row; best keeps top
+fun ask(both,best,rest,row,y) {       -- label row; best keeps top
+  let worst
   both:add(best:add(row))
   while #best.rows > floor((#both.rows) ^ the.bexp) {
     worst = best.rows[1]
     for r in *best.rows {
-      if y(r) > y(worst) { worst = r } }
-    best:add(rest:add(worst),-1) } }
+      if y(r) > y(worst) { worst = r }}
+    best:add(rest:add(worst),-1) }}
 
 -- The pool, re-sorted so the most promising row (nearest best,
 -- furthest from rest) sits last, where table.remove takes it.
-fun ranked(pool,both,best,rest,  bm,rm,dec) {
-  bm, rm = best:mids(), rest:mids()
-  dec = map(pool,fun(r) {
-    return {distx(both,r,rm) - distx(both,r,bm), r} })
-  table.sort(dec,fun(p,q) { return p[1] < q[1] })
-  return map(dec,fun(pr) { return pr[2] }) }
+fun ranked(pool,both,best,rest) {
+  let bm,rm = best:mids(), rest:mids()
+  return keysort(pool,fun(r) {
+    return distx(both,r,rm) - distx(both,r,bm) }) }
 
-fun acquire(tb,y,warm,budget,smart,  pool,head,both,best,rest) {
+fun acquire(tb,y,warm,budget,smart) {
+  let pool,head,both,best,rest
   pool = pick(tb.rows,the.pool)
   head = {tb.cols.names}
   both, best, rest = Tbl(head), Tbl(head), Tbl(head)
@@ -422,71 +427,84 @@ fun acquire(tb,y,warm,budget,smart,  pool,head,both,best,rest) {
   return both, best, rest }
 
 -- A key over test rows: the disty of the nearest labelled row.
-fun byKnn(tb,both,  xy) {
-  xy = map(both.rows,fun(r) { return {r, tb:disty(r)} })
-  return fun(r,  bd,by,d) {
-    bd = math.huge
+fun byKnn(tb,both) {
+  let xy = map(both.rows,fun(r) { return {r, tb:disty(r)}})
+  return fun(r) {
+    let bd,by,d = math.huge
     for p in *xy {
       d = distx(both,r,p[1])
-      if d < bd or (d == bd and p[2] < by) { bd, by = d, p[2] } }
-    return by } }
+      if d < bd or (d == bd and p[2] < by) { bd, by = d, p[2] }}
+    return by }}
 
 -- Utilities --------------------------------------------------------------
 -- Reading csv files.
 fun thing(v) {
   v = v:match("^%s*(.-)%s*$");  return tonumber(v) or v }
 
-fun csv(file,  rows,txt,row) {
-  rows = {}
+fun csv(file) {
+  let out,s,t = {}
   file = file:gsub("^~",os.getenv("HOME"))
   for line in io.lines(file) {
-    txt = line:gsub("\r",""):match("^%s*(.-)%s*$")
-    if txt ~= "" {
-      row = {}
-      for cell in (txt .. ","):gmatch("(.-),") {
-        push(row,thing(cell)) }
-      push(rows,row) } }
-  return rows }
+    s = line:gsub("\r",""):match("^%s*(.-)%s*$")
+    if s ~= "" {
+      t = {}
+      for v in (s .. ","):gmatch("(.-),") {
+        push(t,thing(v)) }
+      push(out,t) }}
+  return out }
 
 -- Random numbers (Park-Miller: one seed, one answer, any interpreter).
 -- Rand(seed) is a private generator; rand is the shared one.
 fun Rand(seed) {
   return fun(  n) {
     seed = (16807 * seed) % 2147483647
-    return 1 + floor((n or 1) * seed / 2147483647) } }
+    return 1 + floor((n or 1) * seed / 2147483647) }}
 
-seed = Rand(the.seed)
+let seed = Rand(the.seed)
 
-fun srand(n) { seed = Rand(n) }
+fun srand(n) {  seed = Rand(n) }
 
-fun rand(  n) { return seed(n) }
+fun rand(  n) {  return seed(n) }
 
-fun shuffle(t,  u,k) {
-  u = {t[1]}
+fun shuffle(t) {
+  let out,k = {t[1]}
   for j = 2, #t {
     k = rand(j)
-    u[j] = u[k]
-    u[k] = t[j] }
-  return u }
+    out[j] = out[k]
+    out[k] = t[j] }
+  return out }
 
 -- The first n (default: all) of t, shuffled.
-fun pick(t,  n,u) {
-  u = {}
+fun pick(t,  n) {
+  let out = {}
   n = n and n < #t and n or #t
   t = shuffle(t)
-  for j = 1, n { u[j] = t[j] }
-  return u }
+  for j = 1, n { out[j] = t[j] }
+  return out }
 
 -- Lists.
-fun push(t,x) { t[1+#t] = x; return x }
+fun push(t,x) { t[1+#t]=x; return x }
 
-fun map(t,fn,  u) {
-  u = {}; for j, v in *t { u[j] = fn(v) }; return u }
+fun map(t,fn) {
+  let out={}; for j,v in ipairs(t) { out[j]=fn(v) }; return out }
 
-fun bisect(t,v,  le,lo,hi,mid,below) {
-  lo, hi = 1, #t + 1
+-- table.sort returns nothing; sort returns the (sorted) table.
+fun sort(t,fn) {  table.sort(t,fn); return t }
+
+-- A copy of t, sorted ascending on fn(item); each item keyed once.
+fun keysort(t,fn) {
+  let key,out = {}, {}
+  for j, v in *t {
+    key[v] = fn(v)
+    out[j] = v }
+  return sort(out,fun(a,b) { return key[a] < key[b] }) }
+
+fun bisect(t,v,  le) {
+  let lo,hi,mid,below = 1, #t + 1
   while lo < hi {
     mid = floor((lo + hi) / 2)
     below = le and t[mid] <= v or (not le and t[mid] < v)
-    if below { lo = mid + 1 } else { hi = mid } }
+    if below { lo = mid + 1 } else { hi = mid }}
   return lo - 1 }
+
+return _ENV

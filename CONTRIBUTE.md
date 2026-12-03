@@ -95,7 +95,8 @@ signature and you know what to pass:
 | `label`       | a value's small integer bin              |
 | `s`           | a string                                 |
 | `n`           | a count or other number                  |
-| `t`, `u`      | a table in, a table being built out      |
+| `t`           | a table in                               |
+| `out`         | the table being built and returned       |
 | `fn`          | a function                               |
 | `j`, `k`      | loop indexes                             |
 
@@ -111,7 +112,7 @@ something renamed.
   all optional. Never `function f(a, b)`. So the gap in a signature
   is the one place a reader sees where required ends.
 - One `local` line right after the header for the remaining
-  scratch, as in `local u,k` in `shuffle`. Assign where the value means
+  scratch, as in `local out,k` in `shuffle`. Assign where the value means
   something. Let loops scope their own variables.
 - One-liners keep two spaces between header and body:
   `function NUM.mid(i)  return i.mu end`.

@@ -36,9 +36,9 @@ function coerce(s)
   return tonumber(s) or s=="true" or (s~="false" and s) end
 
 function settings(txt)
-  local u = {}
-  for k, v in txt:gmatch("%-%-(%w+)=(%S+)") do u[k] = coerce(v) end
-  return u end
+  local out = {}
+  for k, v in txt:gmatch("%-%-(%w+)=(%S+)") do out[k] = coerce(v) end
+  return out end
 
 _ENV.help, the = help, settings(help)
 
@@ -58,12 +58,12 @@ function Col(  txt,at)
 -- here run 2-4 times slower. One extra bin holds symbols outside the
 -- retained labels.
 function COL.bins(i,rows,targets,mk,bins)
-  local last,label = #i.labels
-  for b = 1, last + 3 do
-    if bins[b] then bins[b]:reset() else bins[b] = mk() end end
+  local last,b = #i.labels
+  for j = 1, last + 3 do
+    if bins[j] then bins[j]:reset() else bins[j] = mk() end end
   for j, row in ipairs(rows) do
-    label = row.labels[i.at]
-    if label > 0 then bins[label]:add(targets[j]) end end
+    b = row.labels[i.at]
+    if b > 0 then bins[b]:add(targets[j]) end end
   return bins[last+2], bins[last+3] end
 
 function xpect(a,b)  -- size-weighted spread of two summaries
@@ -83,8 +83,8 @@ function COL.cuts(i,rows,targets,mk,bins,leaf)
   return bin, score end
 
 function COL.goes_left(i,v,row)
-  local label = row.labels[i.at]
-  return label < 0 or (i.isnum and label <= v or label == v) end
+  local b = row.labels[i.at]
+  return b < 0 or (i.isnum and b <= v or b == v) end
 
 function COL.split(i,v,rows)
   local yes,no = {}, {}
@@ -120,25 +120,25 @@ function NUM.norm(i,v)
   return 1 / (1 + math.exp(-1.7 * z)) end
 
 function NUM.labels_for(i,n,rows)
-  local labels,values,v,last = {}, {}
+  local out,vs,v,last = {}, {}
   for _, row in ipairs(rows) do
     v = row[i.at]
-    if v ~= "?" then push(values,v) end end
-  if #values == 0 then return labels end
-  table.sort(values)
+    if v ~= "?" then push(vs,v) end end
+  if #vs == 0 then return out end
+  table.sort(vs)
   for j = 0, n - 1 do
-    v = values[1 + floor(j * #values / n)]
-    if v ~= last then last = push(labels,v) end end
-  return labels end
+    v = vs[1 + floor(j * #vs / n)]
+    if v ~= last then last = push(out,v) end end
+  return out end
 
 function NUM.label(i,v)  return max(1,bisect(i.labels,v,true)) end
 
-function NUM.fold(i,num,inc,u)
-  u.n       = i.n + inc * num.n
-  u.total   = i.total + inc * num.total
-  u.squares = i.squares + inc * num.squares
-  if u.n <= 0 then u:reset() end
-  return u end
+function NUM.fold(i,num,inc,out)
+  out.n       = i.n + inc * num.n
+  out.total   = i.total + inc * num.total
+  out.squares = i.squares + inc * num.squares
+  if out.n <= 0 then out:reset() end
+  return out end
 
 function NUM.reset(i)  i.n, i.total, i.squares = 0, 0, 0 end
 
@@ -165,12 +165,11 @@ function SYM.mid(i)                         -- mode; ties go to the name
   return best end
 
 function keys_by_count(counts)
-  local keys = {}
-  for key in pairs(counts) do push(keys,key) end
-  table.sort(keys,function(a,b)
+  local out = {}
+  for k in pairs(counts) do push(out,k) end
+  return sort(out,function(a,b)
     if counts[a] == counts[b] then return tostring(a) < tostring(b) end
-    return counts[a] > counts[b] end)
-  return keys end
+    return counts[a] > counts[b] end) end
 
 function SYM.div(i)              -- sorted: same float sum on every lua
   local e,p = 0
@@ -181,10 +180,10 @@ function SYM.div(i)              -- sorted: same float sum on every lua
   return e / LOG2 end
 
 function SYM.labels_for(i,n)
-  local labels,keys = {}, keys_by_count(i.has)
+  local out,keys = {}, keys_by_count(i.has)
   for j = 1, min(n - 1,#keys) do
-    labels[j] = keys[j] end
-  return labels end
+    out[j] = keys[j] end
+  return out end
 
 function SYM.label(i,v)
   for j, label in ipairs(i.labels) do
@@ -222,11 +221,11 @@ function YS.div(i)
     if c > 0 then s = s - c * log(c) end end
   return (s / i.n + log(i.n)) / LOG2 end
 
-function YS.fold(i,ys,inc,u)
+function YS.fold(i,ys,inc,out)
   for j = 1, i.nk do
-    u.has[j] = i.has[j] + inc * ys.has[j] end
-  u.n = i.n + inc * ys.n
-  return u end
+    out.has[j] = i.has[j] + inc * ys.has[j] end
+  out.n = i.n + inc * ys.n
+  return out end
 
 function YS.reset(i)
   for j = 1, i.nk do i.has[j] = 0 end
@@ -240,13 +239,13 @@ function YS.reset(i)
 local GOAL = {["+"]=true, ["-"]=true, ["!"]=true}  -- a name's last char
 
 function Cols(names)
-  local all,x,y,klass,col,suffix = {}, {}, {}, nil
+  local all,x,y,klass,col,s = {}, {}, {}, nil
   for at, txt in ipairs(names) do all[at] = Col(txt,at) end
   for j = #all, 1, -1 do
     col = all[j]
-    suffix = col.txt:sub(-1)
-    if suffix == "!" then klass = col end
-    if suffix ~= "X" then push(GOAL[suffix] and y or x,col) end end
+    s = col.txt:sub(-1)
+    if s == "!" then klass = col end
+    if s ~= "X" then push(GOAL[s] and y or x,col) end end
   return {names=names, all=all, x=x, y=y, klass=klass} end
 
 function Tbl(rows)
@@ -338,13 +337,13 @@ function TREE.leaf_of(i,row)
 -- FOREST -----------------------------------------------------------------
 -- Many trees, each on a random half of (capped) rows; they vote.
 function capped(rows,y,n,  nk)
-  local kept,counts,label = {}, {}
+  local out,counts,b = {}, {}
   if not nk then return pick(rows,n) end
   for _, row in ipairs(shuffle(rows)) do
-    label = y(row)
-    counts[label] = (counts[label] or 0) + 1
-    if counts[label] <= n then push(kept,row) end end
-  return kept end
+    b = y(row)
+    counts[b] = (counts[b] or 0) + 1
+    if counts[b] <= n then push(out,row) end end
+  return out end
 
 function Forest(tb,rows,y,  mk)
   -- bins: scratch summaries, shared by all this forest's trees.
@@ -360,12 +359,12 @@ function Forest(tb,rows,y,  mk)
   return i end
 
 function FOREST.vote(i,row)
-  local nk,h,w,ys = i[1].ys.nk, {}, #i
+  local nk,out,w,ys = i[1].ys.nk, {}, #i
   for _, tree in ipairs(i) do
     ys = tree:leaf_of(row).ys
     for j = 1, nk do
-      h[j] = (h[j] or 0) + (ys.has[j] / ys.n / w) end end
-  return h end
+      out[j] = (out[j] or 0) + (ys.has[j] / ys.n / w) end end
+  return out end
 
 function FOREST.votes(i,rows,y)
   return map(rows,function(row)
@@ -406,11 +405,9 @@ function ask(both,best,rest,row,y)       -- label row; best keeps top
 -- The pool, re-sorted so the most promising row (nearest best,
 -- furthest from rest) sits last, where table.remove takes it.
 function ranked(pool,both,best,rest)
-  local bm,rm,dec = best:mids(), rest:mids()
-  dec = map(pool,function(r)
-    return {distx(both,r,rm) - distx(both,r,bm), r} end)
-  table.sort(dec,function(p,q) return p[1] < q[1] end)
-  return map(dec,function(pr) return pr[2] end) end
+  local bm,rm = best:mids(), rest:mids()
+  return keysort(pool,function(r)
+    return distx(both,r,rm) - distx(both,r,bm) end) end
 
 function acquire(tb,y,warm,budget,smart)
   local pool,head,both,best,rest
@@ -440,16 +437,16 @@ function thing(v)
   v = v:match("^%s*(.-)%s*$");  return tonumber(v) or v end
 
 function csv(file)
-  local rows,txt,row = {}
+  local out,s,t = {}
   file = file:gsub("^~",os.getenv("HOME"))
   for line in io.lines(file) do
-    txt = line:gsub("\r",""):match("^%s*(.-)%s*$")
-    if txt ~= "" then
-      row = {}
-      for cell in (txt .. ","):gmatch("(.-),") do
-        push(row,thing(cell)) end
-      push(rows,row) end end
-  return rows end
+    s = line:gsub("\r",""):match("^%s*(.-)%s*$")
+    if s ~= "" then
+      t = {}
+      for v in (s .. ","):gmatch("(.-),") do
+        push(t,thing(v)) end
+      push(out,t) end end
+  return out end
 
 -- Random numbers (Park-Miller: one seed, one answer, any interpreter).
 -- Rand(seed) is a private generator; rand is the shared one.
@@ -465,26 +462,37 @@ function srand(n)  seed = Rand(n) end
 function rand(  n)  return seed(n) end
 
 function shuffle(t)
-  local u,k = {t[1]}
+  local out,k = {t[1]}
   for j = 2, #t do
     k = rand(j)
-    u[j] = u[k]
-    u[k] = t[j] end
-  return u end
+    out[j] = out[k]
+    out[k] = t[j] end
+  return out end
 
 -- The first n (default: all) of t, shuffled.
 function pick(t,  n)
-  local u = {}
+  local out = {}
   n = n and n < #t and n or #t
   t = shuffle(t)
-  for j = 1, n do u[j] = t[j] end
-  return u end
+  for j = 1, n do out[j] = t[j] end
+  return out end
 
 -- Lists.
 function push(t,x) t[1+#t]=x; return x end
 
 function map(t,fn)
-  local u={}; for j,v in ipairs(t) do u[j]=fn(v) end; return u end
+  local out={}; for j,v in ipairs(t) do out[j]=fn(v) end; return out end
+
+-- table.sort returns nothing; sort returns the (sorted) table.
+function sort(t,fn)  table.sort(t,fn); return t end
+
+-- A copy of t, sorted ascending on fn(item); each item keyed once.
+function keysort(t,fn)
+  local key,out = {}, {}
+  for j, v in ipairs(t) do
+    key[v] = fn(v)
+    out[j] = v end
+  return sort(out,function(a,b) return key[a] < key[b] end) end
 
 function bisect(t,v,  le)
   local lo,hi,mid,below = 1, #t + 1
