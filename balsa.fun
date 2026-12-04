@@ -35,18 +35,16 @@ Active learning options:
 let _ENV = setmetatable({},{__index = _G or _ENV})
 if setfenv { setfenv(1,_ENV) }
 
-let floor, ceil, sqrt = math.floor, math.ceil, math.sqrt
-let max,min,log,LOG2 = math.max, math.min, math.log, math.log(2)
-let abs = math.abs
+let floor, ceil, sqrt, abs = math.floor, math.ceil, math.sqrt, math.abs
+let max, min, log, exp  = math.max, math.min, math.log, math.exp
+let huge, LOG2 = math.huge, math.log(2)
 
 -- CONFIG -------------------------------------------------------------------
 -- The help string is the config: every --key=value is a default.
-fun coerce(s) {
-  return tonumber(s) or s=="true" or (s~="false" and s) }
+fun coerce(s) { return tonumber(s) or s=="true" or (s~="false" and s) }
 
 fun settings(txt) {
-  let u = {}
-  for k, v in txt:gmatch("%-%-(%w+)=(%S+)") { u[k] = coerce(v) }
+  let u={}; for k,v in txt:gmatch("%-%-(%w+)=(%S+)") { u[k]=coerce(v) }
   return u }
 
 _ENV.help, the = help, settings(help)
@@ -81,7 +79,7 @@ fun Col(  txt,at) {
 -- A numeric column, or a numeric target. Its labels are bin
 -- boundaries. Name ends in "-": a goal to minimize.
 fun Num(txt,at) {
-  return new(NUM,{at=at, txt=txt, n=0, isnum=true, total=0, squares=0,
+  return new(NUM,{at=at, txt=txt, n=0, isnum=true, all=0, squares=0,
                   goal=txt:sub(-1) == "-" and 0 or 1}) }
 
 -- A symbolic column, or a classifier's target. Its labels are its
@@ -109,12 +107,11 @@ fun Tbl(rows) {
   return i }
 
 -- Add (inc=1) or remove (inc=-1) one row.
-fun TBL.add(i,row,  inc,j) {
+fun TBL.add(i,row,  inc) {
   inc = inc or 1
   if inc > 0 { push(i.rows,row)
   } else { for at, r in *i.rows {
-         if r == row { j = at; break }}
-       table.remove(i.rows,j) }
+             if r == row { table.remove(i.rows,at); break }}}
   for col in *i.cols.all { col:add(row[col.at],inc) }
   return row }
 
@@ -138,9 +135,7 @@ fun bisect(t,v,  le) {
 fun keys_by_count(counts,  n) {
   let u = {}
   for k in counts { push(u,k) }
-  sort(u,fun(a,b) {
-    if counts[a] == counts[b] { return tostring(a) < tostring(b) }
-    return counts[a] > counts[b] })
+  u = keysort(u,fun(k) { return -counts[k] },true)
   for j = #u, (n or #u) + 1, -1 { u[j] = nil }
   return u }
 
@@ -150,19 +145,18 @@ fun NUM.labels_for(i,n,rows) {
     v = row[i.at]
     if v ~= "?" { push(vs,v) }}
   if #vs == 0 { return u }
-  table.sort(vs)
+  sort(vs)
   for j = 0, n - 1 {
     v = vs[1 + floor(j * #vs / n)]
     if v ~= last { last = push(u,v) }}
   return u }
 
-fun SYM.labels_for(i,n) {  return keys_by_count(i.has,n - 1) }
+fun SYM.labels_for(i,n) {  return keys_by_count(i.has,n and n - 1) }
 
 fun NUM.label(i,v) {  return max(1,bisect(i.labels,v,true)) }
 
 fun SYM.label(i,v) {
-  for j, label in *i.labels {
-    if label == v { return j }}
+  for j, label in *i.labels { if label == v { return j }}
   return #i.labels + 1 }
 
 fun tolabel(col,v) {  return v == "?" and -1 or col:label(v) }
@@ -174,7 +168,7 @@ fun TBL.labelcols(i) {
     cols[j] = col }
   i.nk = 0
   if klass and not klass.isnum {
-    klass.labels = klass:labels_for(math.huge)
+    klass.labels = klass:labels_for()
     push(cols,klass)
     i.nk = #klass.labels }
   return cols }
@@ -208,7 +202,7 @@ fun COL.bins(i,rows,targets,mk,bins) {
 -- 20% slower on plain-lua regression (abalone, 2026-12-02).
 fun NUM.fold(i,num,inc,u) {
   u.n       = i.n + inc * num.n
-  u.total   = i.total + inc * num.total
+  u.all     = i.all + inc * num.all
   u.squares = i.squares + inc * num.squares
   if u.n <= 0 { u:reset() }
   return u }
@@ -227,7 +221,7 @@ fun SYM.fold(i,sym,inc,u) {
   return u }
 
 -- The resets exist for the pool: without them, COL.bins allocates.
-fun NUM.reset(i) {  i.n, i.total, i.squares = 0, 0, 0 }
+fun NUM.reset(i) {  i.n, i.all, i.squares = 0, 0, 0 }
 
 fun SYM.reset(i) {
   for v in i.has { i.has[v] = nil }
@@ -238,13 +232,11 @@ fun NUM.split_bin(i,bin,seen,rest) {
   -- both sides per cut instead would be O(bins^2), not O(bins).
   return seen:fold(bin,1,seen), rest:fold(bin,-1,rest) }
 
-fun SYM.split_bin(i,bin,tmp,total) {
+fun SYM.split_bin(i,bin,tmp,total) { return bin, total:fold(bin,-1,tmp) }
   -- This bin against all the others; a Sym has no use for seen.
-  return bin, total:fold(bin,-1,tmp) }
 
-fun xpect(a,b) {  -- size-weighted spread: the score cuts must
-                     -- lower; change this, change every tree
-  return (a.n * a:div() + b.n * b:div()) / (a.n + b.n + 1e-32) }
+fun xpect(a,b) {  return (a.n*a:div()+b.n*b:div()) / (a.n+b.n+1e-32) }
+   -- size-weighted; score cuts mustlower; change this, change every tree
 
 -- This column's best legal cut: its bin and score, else nil.
 -- One pass over rows, then a sweep over bins: scoring each cut by
@@ -358,7 +350,7 @@ fun NUM.add(i,v,  inc) {
   inc = inc or 1
   i.n = i.n + inc
   if i.n <= 0 { return i:reset() }     -- removed all
-  i.total   = i.total + inc * v
+  i.all     = i.all + inc * v
   i.squares = i.squares + inc * v * v }
 
 fun SYM.add(i,v,  inc) {
@@ -367,7 +359,7 @@ fun SYM.add(i,v,  inc) {
   i.n = i.n + inc
   i.has[v] = (i.has[v] or 0) + inc }
 
-fun NUM.mid(i) {  return i.n > 0 and i.total / i.n or 0 }
+fun NUM.mid(i) {  return i.n > 0 and i.all / i.n or 0 }
 
 fun SYM.mid(i) {                         -- mode; ties go to the name
   let best,most = nil, -1
@@ -377,8 +369,7 @@ fun SYM.mid(i) {                         -- mode; ties go to the name
   return best }
 
 fun NUM.div(i) {
-  if i.n < 2 { return 0 }
-  return sqrt(max(0,i.squares - i.total * i.total / i.n) / (i.n - 1)) }
+  return i.n<2 and 0 or sqrt(max(0,i.squares - i.all*i.all/i.n)/(i.n-1)) }
 
 fun SYM.div(i) {              -- sorted: same float sum on every lua
   let e,p = 0
@@ -391,7 +382,7 @@ fun SYM.div(i) {              -- sorted: same float sum on every lua
 fun NUM.norm(i,v) {
   let z = (v - i:mid()) / (i:div() + 1e-32)
   z = max(-3,min(3,z))
-  return 1 / (1 + math.exp(-1.7 * z)) }
+  return 1 / (1 + exp(-1.7 * z)) }
 
 -- ACQUIRE --------------------------------------------------------------------
 -- Spend a label budget to find a good row: label the.warm random rows,
@@ -431,29 +422,29 @@ fun ask(both,best,rest,row,y) {       -- label row; best keeps top
     best:add(rest:add(most(best.rows,y)),-1) }}
 
 -- The pool, re-sorted so the most promising row (nearest best,
--- furthest from rest) sits last, where table.remove takes it.
+-- furthest from rest) sits last, where pop takes it.
 fun ranked(pool,both,best,rest) {
   let bm,rm = best:mids(), rest:mids()
   return keysort(pool,fun(r) {
     return distx(both,r,rm) - distx(both,r,bm) }) }
 
 fun acquire(tb,y,warm,budget,smart) {
-  let pool,head,both,best,rest
-  pool = pick(tb.rows,the.pool)
-  head = {tb.cols.names}
-  both, best, rest = Tbl(head), Tbl(head), Tbl(head)
+  let pool,names,both,best,rest
+  pool  = pick(tb.rows,the.pool)
+  names = tb.cols.names
+  both, best, rest = Tbl({names}), Tbl({names}), Tbl({names})
   for _ = 1, warm {
-    ask(both,best,rest,table.remove(pool),y) }
+    ask(both,best,rest,pop(pool),y) }
   while #both.rows < budget and #pool > 0 {
     if smart { pool = ranked(pool,both,best,rest) }
-    ask(both,best,rest,table.remove(pool),y) }
+    ask(both,best,rest,pop(pool),y) }
   return both, best, rest }
 
 -- A key over test rows: the disty of the nearest labelled row.
 fun byKnn(tb,both) {
   let xy = map(both.rows,fun(r) { return {r, tb:disty(r)}})
   return fun(r) {
-    let bd,by,d = math.huge
+    let bd,by,d = huge
     for p in *xy {
       d = distx(both,r,p[1])
       if d < bd or (d == bd and p[2] < by) { bd, by = d, p[2] }}
@@ -496,6 +487,8 @@ fun pick(t,  n) {
 -- Lists.
 fun push(t,x) { t[1+#t]=x; return x }
 
+fun pop(t) { return table.remove(t) }
+
 -- Over a list, or an iterator like gmatch. fn(v)=nil adds
 -- nothing, so map is also select and reject.
 fun map(t,fn) {
@@ -510,12 +503,16 @@ fun map(t,fn) {
 fun sort(t,fn) {  table.sort(t,fn); return t }
 
 -- A copy of t, sorted ascending on fn(item); each item keyed once.
-fun keysort(t,fn) {
+-- tiesort: equal keys go in name order. Only for items that print
+-- the same every run (strings, numbers); a table prints its address.
+fun keysort(t,fn,  tiesort) {
   let key,u = {}, {}
   for j, v in *t {
     key[v] = fn(v)
     u[j] = v }
-  return sort(u,fun(a,b) { return key[a] < key[b] }) }
+  return sort(u,fun(a,b) {
+    if tiesort and key[a] == key[b] { return tostring(a) < tostring(b) }
+    return key[a] < key[b] }) }
 
 -- The x in t with the biggest fn(x).
 fun most(t,fn) {

@@ -30,9 +30,9 @@ Active learning options:
 local _ENV = setmetatable({},{__index = _G or _ENV})
 if setfenv then setfenv(1,_ENV) end
 
-local floor, ceil, sqrt = math.floor, math.ceil, math.sqrt
-local max,min,log,LOG2 = math.max, math.min, math.log, math.log(2)
-local abs = math.abs
+local floor, ceil, sqrt, abs = math.floor, math.ceil, math.sqrt, math.abs
+local max, min, log, exp  = math.max, math.min, math.log, math.exp
+local huge, LOG2 = math.huge, math.log(2)
 
 -- CONFIG -------------------------------------------------------------------
 -- The help string is the config: every --key=value is a default.
@@ -76,7 +76,7 @@ function Col(  txt,at)
 -- A numeric column, or a numeric target. Its labels are bin
 -- boundaries. Name ends in "-": a goal to minimize.
 function Num(txt,at)
-  return new(NUM,{at=at, txt=txt, n=0, isnum=true, total=0, squares=0,
+  return new(NUM,{at=at, txt=txt, n=0, isnum=true, all=0, squares=0,
                   goal=txt:sub(-1) == "-" and 0 or 1}) end
 
 -- A symbolic column, or a classifier's target. Its labels are its
@@ -104,12 +104,11 @@ function Tbl(rows)
   return i end
 
 -- Add (inc=1) or remove (inc=-1) one row.
-function TBL.add(i,row,  inc,j)
+function TBL.add(i,row,  inc)
   inc = inc or 1
   if inc > 0 then push(i.rows,row)
   else for at, r in ipairs(i.rows) do
-         if r == row then j = at; break end end
-       table.remove(i.rows,j) end
+         if r == row then table.remove(i.rows,at); break end end end
   for _, col in ipairs(i.cols.all) do col:add(row[col.at],inc) end
   return row end
 
@@ -133,9 +132,7 @@ function bisect(t,v,  le)
 function keys_by_count(counts,  n)
   local u = {}
   for k in pairs(counts) do push(u,k) end
-  sort(u,function(a,b)
-    if counts[a] == counts[b] then return tostring(a) < tostring(b) end
-    return counts[a] > counts[b] end)
+  u = keysort(u,function(k) return -counts[k] end,true)
   for j = #u, (n or #u) + 1, -1 do u[j] = nil end
   return u end
 
@@ -145,13 +142,13 @@ function NUM.labels_for(i,n,rows)
     v = row[i.at]
     if v ~= "?" then push(vs,v) end end
   if #vs == 0 then return u end
-  table.sort(vs)
+  sort(vs)
   for j = 0, n - 1 do
     v = vs[1 + floor(j * #vs / n)]
     if v ~= last then last = push(u,v) end end
   return u end
 
-function SYM.labels_for(i,n)  return keys_by_count(i.has,n - 1) end
+function SYM.labels_for(i,n)  return keys_by_count(i.has,n and n - 1) end
 
 function NUM.label(i,v)  return max(1,bisect(i.labels,v,true)) end
 
@@ -169,7 +166,7 @@ function TBL.labelcols(i)
     cols[j] = col end
   i.nk = 0
   if klass and not klass.isnum then
-    klass.labels = klass:labels_for(math.huge)
+    klass.labels = klass:labels_for()
     push(cols,klass)
     i.nk = #klass.labels end
   return cols end
@@ -203,7 +200,7 @@ function COL.bins(i,rows,targets,mk,bins)
 -- 20% slower on plain-lua regression (abalone, 2026-12-02).
 function NUM.fold(i,num,inc,u)
   u.n       = i.n + inc * num.n
-  u.total   = i.total + inc * num.total
+  u.all     = i.all + inc * num.all
   u.squares = i.squares + inc * num.squares
   if u.n <= 0 then u:reset() end
   return u end
@@ -222,7 +219,7 @@ function SYM.fold(i,sym,inc,u)
   return u end
 
 -- The resets exist for the pool: without them, COL.bins allocates.
-function NUM.reset(i)  i.n, i.total, i.squares = 0, 0, 0 end
+function NUM.reset(i)  i.n, i.all, i.squares = 0, 0, 0 end
 
 function SYM.reset(i)
   for v in pairs(i.has) do i.has[v] = nil end
@@ -353,7 +350,7 @@ function NUM.add(i,v,  inc)
   inc = inc or 1
   i.n = i.n + inc
   if i.n <= 0 then return i:reset() end     -- removed all
-  i.total   = i.total + inc * v
+  i.all     = i.all + inc * v
   i.squares = i.squares + inc * v * v end
 
 function SYM.add(i,v,  inc)
@@ -362,7 +359,7 @@ function SYM.add(i,v,  inc)
   i.n = i.n + inc
   i.has[v] = (i.has[v] or 0) + inc end
 
-function NUM.mid(i)  return i.n > 0 and i.total / i.n or 0 end
+function NUM.mid(i)  return i.n > 0 and i.all / i.n or 0 end
 
 function SYM.mid(i)                         -- mode; ties go to the name
   local best,most = nil, -1
@@ -373,7 +370,7 @@ function SYM.mid(i)                         -- mode; ties go to the name
 
 function NUM.div(i)
   if i.n < 2 then return 0 end
-  return sqrt(max(0,i.squares - i.total * i.total / i.n) / (i.n - 1)) end
+  return sqrt(max(0,i.squares - i.all * i.all / i.n) / (i.n - 1)) end
 
 function SYM.div(i)              -- sorted: same float sum on every lua
   local e,p = 0
@@ -386,7 +383,7 @@ function SYM.div(i)              -- sorted: same float sum on every lua
 function NUM.norm(i,v)
   local z = (v - i:mid()) / (i:div() + 1e-32)
   z = max(-3,min(3,z))
-  return 1 / (1 + math.exp(-1.7 * z)) end
+  return 1 / (1 + exp(-1.7 * z)) end
 
 -- ACQUIRE --------------------------------------------------------------------
 -- Spend a label budget to find a good row: label the.warm random rows,
@@ -426,7 +423,7 @@ function ask(both,best,rest,row,y)       -- label row; best keeps top
     best:add(rest:add(most(best.rows,y)),-1) end end
 
 -- The pool, re-sorted so the most promising row (nearest best,
--- furthest from rest) sits last, where table.remove takes it.
+-- furthest from rest) sits last, where pop takes it.
 function ranked(pool,both,best,rest)
   local bm,rm = best:mids(), rest:mids()
   return keysort(pool,function(r)
@@ -438,17 +435,17 @@ function acquire(tb,y,warm,budget,smart)
   head = {tb.cols.names}
   both, best, rest = Tbl(head), Tbl(head), Tbl(head)
   for _ = 1, warm do
-    ask(both,best,rest,table.remove(pool),y) end
+    ask(both,best,rest,pop(pool),y) end
   while #both.rows < budget and #pool > 0 do
     if smart then pool = ranked(pool,both,best,rest) end
-    ask(both,best,rest,table.remove(pool),y) end
+    ask(both,best,rest,pop(pool),y) end
   return both, best, rest end
 
 -- A key over test rows: the disty of the nearest labelled row.
 function byKnn(tb,both)
   local xy = map(both.rows,function(r) return {r, tb:disty(r)} end)
   return function(r)
-    local bd,by,d = math.huge
+    local bd,by,d = huge
     for _, p in ipairs(xy) do
       d = distx(both,r,p[1])
       if d < bd or (d == bd and p[2] < by) then bd, by = d, p[2] end end
@@ -491,6 +488,8 @@ function pick(t,  n)
 -- Lists.
 function push(t,x) t[1+#t]=x; return x end
 
+function pop(t)  return table.remove(t) end
+
 -- Over a list, or an iterator like gmatch. fn(v)=nil adds
 -- nothing, so map is also select and reject.
 function map(t,fn)
@@ -505,12 +504,17 @@ function map(t,fn)
 function sort(t,fn)  table.sort(t,fn); return t end
 
 -- A copy of t, sorted ascending on fn(item); each item keyed once.
-function keysort(t,fn)
+-- tiesort: equal keys go in name order. Only for items that print
+-- the same every run (strings, numbers); a table prints its address.
+function keysort(t,fn,  tiesort)
   local key,u = {}, {}
   for j, v in ipairs(t) do
     key[v] = fn(v)
     u[j] = v end
-  return sort(u,function(a,b) return key[a] < key[b] end) end
+  return sort(u,function(a,b)
+    if tiesort and key[a] == key[b] then
+      return tostring(a) < tostring(b) end
+    return key[a] < key[b] end) end
 
 -- The x in t with the biggest fn(x).
 function most(t,fn)
