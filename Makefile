@@ -314,3 +314,14 @@ optfigs: ## redraw the three optimization figures from runs/opt.csv
 
 #<fun-ftdetect.vim>
 # au BufRead,BufNewFile *.fun setfiletype fun
+
+# Pretty-print any .py: syntax colour, 3 columns, landscape (a2ps).
+Print ?= $(HOME)/tmp
+%.print: $(Print)/%.pdf ## make x.print: x.py -> ~/tmp/x.pdf, then open it
+	open $<
+
+$(Print)/%.pdf: %.py
+	mkdir -p $(Print)
+	a2ps -q -3 -r --prologue=color --pretty-print=python --line-numbers=1 \
+	  --borders=no -M letter --header="" -o - $< | ps2pdf - $@
+	echo $@

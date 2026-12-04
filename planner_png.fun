@@ -215,40 +215,55 @@ os.execute("gnuplot " .. tmp .. ".gp")
 say("# wrote planner.pdf, planner.png")
 
 -- HEAT ------------------------------------------------------------------
--- x = k, y = mean b/(b+r) gain per changed attribute (bins of .2),
--- color = median delta of the pooled swaps there (n >= 20, else blank).
-let cells,n,top = {}, 0, 0
-for r in *runs {
-  for p in *r.heat {
-    let b = math.min(9,floor((p[2] + 1) / .2))
-    cells[p[1]] = cells[p[1]] or {}
-    cells[p[1]][b] = cells[p[1]][b] or {}
-    push(cells[p[1]][b],p[3])
-    n = n + 1 }}
-f = io.open(tmp .. ".h","w")
-for k = 1, K {
-  for b = 0, 9 {
-    let ds = cells[k] and cells[k][b] or {}
-    let z = #ds >= 20 and median(ds) or nil
-    if z { top = math.max(top,math.abs(z)) }
-    f:write(k," ",-.9 + .2 * b," ",z or "NaN"," ",#ds,"\n") }
-  f:write("\n") }
-f:close()
+-- Two maps, one color scale. x = k; y = mean gain per changed
+-- attribute (bins of .2) of conf = b/(b+r) (left) or plan =
+-- b^2/(b+r) (right); color = median delta of the pooled swaps there
+-- (n >= 20, else blank).
+let n,top = 0, 0
+for r in *runs { n = n + #r.heat }
+
+fun heat(j,file) {                    -- j: where the gain sits in p
+  let cells,b,ds,z = {}
+  for r in *runs {
+    for p in *r.heat {
+      b = math.min(9,floor((p[j] + 1) / .2))
+      cells[p[1]] = cells[p[1]] or {}
+      cells[p[1]][b] = cells[p[1]][b] or {}
+      push(cells[p[1]][b],p[3]) }}
+  f = io.open(file,"w")
+  for k = 1, K {
+    for b = 0, 9 {
+      ds = cells[k] and cells[k][b] or {}
+      z = #ds >= 20 and median(ds) or nil
+      if z { top = math.max(top,math.abs(z)) }
+      f:write(k," ",-.9 + .2 * b," ",z or "NaN"," ",#ds,"\n") }
+    f:write("\n") }
+  f:close() }
+
+heat(2,tmp .. ".h2")
+heat(4,tmp .. ".h4")
+let panel = [[
+set title "%s"
+set ylabel "mean %s gain per changed attribute"
+plot '%s' u 1:2:3 w image notitle, \
+     '' u 1:2:($4 >= 20 ? sprintf("%%.2f\nn=%%d",$3,$4) : "") \
+        w labels font ",8" notitle
+]]
 f = io.open(tmp .. ".gh","w")
 f:write(fmt([[
 set terminal pngcairo size %d,700 font "Helvetica,11"
 set output "planner_heat.png"
-set title "Random swaps: %d, over %d sets (median Δd2h per cell)"
+set multiplot layout 1,2 title "Random swaps: %d, over %d sets \
+(median Δd2h per cell; one color scale)"
 set xlabel "k = attributes changed"
-set ylabel "mean b/(b+r) gain per changed attribute"
 set xrange [0.5:%d.5]; set yrange [-1:1]; set xtics 1; set ytics .2
 set cbrange [-%.3f:%.3f]; set cblabel "Δd2h (+ = better)"
 set palette defined (-1 "#c0392b", 0 "#eeeeee", 1 "#1a9850")
 set border 3; set tics nomirror
-plot '%s.h' u 1:2:3 w image notitle, \
-     '' u 1:2:($4 >= 20 ? sprintf("%%.2f\nn=%%d",$3,$4) : "") \
-        w labels font ",9" notitle
-]],300 + 100 * K,n,#runs,K,top,top,tmp))
+]],2 * (250 + 90 * K),n,#runs,K,top,top))
+f:write(fmt(panel,"conf = b/(b+r)","b/(b+r)",tmp .. ".h2"))
+f:write(fmt(panel,"plan = b²/(b+r)","b²/(b+r)",tmp .. ".h4"))
+f:write("unset multiplot\n")
 f:close()
 os.execute("gnuplot " .. tmp .. ".gh")
 say("# wrote planner_heat.png (%d swaps)",n)
