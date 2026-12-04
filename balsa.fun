@@ -39,7 +39,7 @@ let floor, ceil, sqrt, abs = math.floor, math.ceil, math.sqrt, math.abs
 let max, min, log, exp  = math.max, math.min, math.log, math.exp
 let huge, LOG2 = math.huge, math.log(2)
 
--- CONFIG -------------------------------------------------------------------
+-- CONFIG ----------------------------------------------------------------
 -- The help string is the config: every --key=value is a default.
 fun coerce(s) { return tonumber(s) or s=="true" or (s~="false" and s) }
 
@@ -49,7 +49,7 @@ fun settings(txt) {
 
 _ENV.help, the = help, settings(help)
 
--- DATA ---------------------------------------------------------------------
+-- DATA ------------------------------------------------------------------
 -- Csv rows arrive. The header names the columns: Uppercase first
 -- letter = Num, else Sym. Last char: + or - a goal, ! the class,
 -- X skip. "?" cells are unknown, in every column, everywhere.
@@ -115,7 +115,7 @@ fun TBL.add(i,row,  inc) {
   for col in *i.cols.all { col:add(row[col.at],inc) }
   return row }
 
--- LABELS -------------------------------------------------------------------
+-- LABELS ----------------------------------------------------------------
 -- A row IS its csv cells (numeric indexes), plus one named field:
 -- labels, its label per labelled column. ONE convention, set once
 -- at load: every counted thing is a small int -- x cells get bin #s
@@ -180,7 +180,7 @@ fun TBL.labelall(i) {
     for col in *cols {
       row.labels[col.at] = tolabel(col,row[col.at]) }}}
 
--- HOT PATH -----------------------------------------------------------------
+-- HOT PATH --------------------------------------------------------------
 -- Where the milliseconds live. Every trick here kept its job by
 -- measurement; the receipts are in the comments.
 
@@ -266,7 +266,7 @@ fun TREE.leaf_of(i,row) {
     } else { i = l == i.v and i.yes or i.no }}
   return i }
 
--- GROW ---------------------------------------------------------------------
+-- GROW ------------------------------------------------------------------
 -- The hot path ends here: what follows runs once per node or per
 -- row, not once per bin, and none of it ever needed a trick.
 -- Cut on the best column, send rows left or right, recurse; then
@@ -341,7 +341,7 @@ fun FOREST.predict(i,row) {
   for tree in *i { s = s + tree:leaf_of(row).ys:mid() }
   return s / #i }
 
--- SUMMARIES ------------------------------------------------------------------
+-- SUMMARIES -------------------------------------------------------------
 -- What a Num knows (count, sum, sum of squares: totals add and
 -- subtract exactly; mean and spread are derived), and what a Sym
 -- knows (counts per value).
@@ -384,7 +384,7 @@ fun NUM.norm(i,v) {
   z = max(-3,min(3,z))
   return 1 / (1 + exp(-1.7 * z)) }
 
--- ACQUIRE --------------------------------------------------------------------
+-- ACQUIRE ---------------------------------------------------------------
 -- Spend a label budget to find a good row: label the.warm random rows,
 -- then, until the.budget, the unlabelled row nearest best and furthest
 -- from rest. Best keeps the top (labelled)^the.bexp rows by y.
@@ -450,7 +450,7 @@ fun byKnn(tb,both) {
       if d < bd or (d == bd and p[2] < by) { bd, by = d, p[2] }}
     return by }}
 
--- Utilities ------------------------------------------------------------------
+-- Utilities -------------------------------------------------------------
 -- Random numbers (Park-Miller: one seed, one answer, any interpreter).
 -- Rand(seed) is a private generator; rand is the shared one.
 fun Rand(seed) {
@@ -493,10 +493,8 @@ fun pop(t) { return table.remove(t) }
 -- nothing, so map is also select and reject.
 fun map(t,fn) {
   let u = {}
-  if type(t) == "function" {
-    for v in (t) { u[1+#u] = fn(v) }
-  } else {
-    for v in *t { u[1+#u] = fn(v) }}
+  if type(t) == "function" { for v in (t) { u[1+#u] = fn(v) } 
+  } else                   { for v in *t { u[1+#u] = fn(v)  }}
   return u }
 
 -- table.sort returns nothing; sort returns the (sorted) table.
