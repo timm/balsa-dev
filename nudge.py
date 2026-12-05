@@ -1,10 +1,10 @@
 #!/usr/bin/env -S python3 -B
 # vim: set ts=2 sw=2 sts=2 et cc=75:
 """
-slope0: plan from a few random labels (rnd:k48). Label some rows at
+nudge: plan from a few random labels (rnd:nudge). Label some rows at
 random. To improve a row, move its k most different x values to the
 centroid of the best labels. No model, no search.
-usage: ./slope0.py [--key value ...] [--name ...]
+usage: ./nudge.py [--key value ...] [--name ...]
   --name runs test_name(); --key value sets the.key; --all runs all.
 (c) 2026 Tim Menzies <timm@ieee.org>, MIT license
 
@@ -84,12 +84,12 @@ def best(lab):                         # the top labelled rows
   n = max(2, int(len(lab.rows) ** the.bexp))
   return sorted(lab.rows, key=lab.disty)[:n]
 
-def k48(data): return 4 if len(data.x) <= 11 else 8
+def k4or8(data): return 4 if len(data.x) <= 11 else 8
 
 def planner(data, lab):                # -> plan(row): row, k x's changed
   goal = lab.clone(best(lab)).mids()
   def plan(row, k=None):
-    k = k48(data) if k is None else k
+    k = k4or8(data) if k is None else k
     far = sorted(data.x, key=lambda c: -c.distx(row[c.at], goal[c.at]))
     new = row[:]
     for c in far[:k]: new[c.at] = goal[c.at]
@@ -194,7 +194,7 @@ def test_plan():                       # k=0: no change; else <= k changes
   plan = planner(data, labels(data, train))
   for r in test[:50]:
     assert plan(r, 0) == r
-    assert sum(a != b for a, b in zip(r, plan(r))) <= k48(data)
+    assert sum(a != b for a, b in zip(r, plan(r))) <= k4or8(data)
     assert all(r[c.at] == plan(r)[c.at] for c in data.y)
   r = max(test, key=data.disty)        # a bad row; its plan; their judge
   new, ref = plan(r), referee(data, test, r)
@@ -211,7 +211,7 @@ def test_gain():                       # plans help; no change, no gain
   assert gain(data, 0) == 0
   g = gain(data)
   assert g > 0
-  print(f"win gain {g:+.3f} with k={k48(data)} changes, "
+  print(f"win gain {g:+.3f} with k={k4or8(data)} changes, "
         f"{the.budget} random labels")
 
 def test_all():                        # all tests; 1-line report per crash

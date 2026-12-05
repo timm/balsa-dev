@@ -80,9 +80,10 @@ def hybrid(data, lab):                 # XTREE's changes first, then top-k
     return tk(new, left) if left > 0 else new
   return plan
 
-PLANNERS = {"k48": (topk, k48), "nbn": (nbn, k48),
-            "xtree": (xtree, lambda d: len(d.x)), "ranges": (ranges, k48),
-            "random": (randk, k48), "hybrid": (hybrid, k48)}
+PLANNERS = {"nudge": (topk, k4or8), "nbn": (nbn, k4or8),
+            "xtree": (xtree, lambda d: len(d.x)),
+            "ranges": (ranges, k4or8),
+            "random": (randk, k4or8), "hybrid": (hybrid, k4or8)}
 
 def shootout(data, planners=PLANNERS, n=100):
   out = {p: [0, 0, 0, 0, 0] for p in planners}  # gain,changes,far,n,secs
@@ -329,7 +330,7 @@ def sa(data, lab, steps=1000, t0=.1):
     return most
   return plan
 
-PLANNERS["sa"] = (sa, k48)
+PLANNERS["sa"] = (sa, k4or8)
 
 def nsga3(data, lab, pop=52, gens=20):
   import numpy as np
@@ -408,15 +409,15 @@ def nsga3(data, lab, pop=52, gens=20):
 def eg_equalk():                       # 62 sets: XTREE vs top-k at its k
   names = [l.strip() for l in open("runs/active-sets.txt") if l.strip()]
   ps = {"xtree": (xtree, lambda d: len(d.x)),
-        "topk@xk": (xk, lambda d: len(d.x)), "k48": (topk, k48)}
+        "topk@xk": (xk, lambda d: len(d.x)), "nudge": (topk, k4or8)}
   for name in names:
     data = Tbl(csv(f"~/gits/moot/optimize/{name}.csv"))
     print(name, len(data.x), *[f"{p}:{g:.4f}:{k:.2f}:{d:.4f}:{t:.3f}"
           for p, (g, k, d, t) in shootout(data, ps).items()], flush=True)
 
-def eg_hybrid():                       # 62 sets: k48 vs XTREE + top-k
+def eg_hybrid():                       # 62 sets: Nudge vs XTREE + top-k
   names = [l.strip() for l in open("runs/active-sets.txt") if l.strip()]
-  ps = {"k48": (topk, k48), "hybrid48": (hybrid, k48)}
+  ps = {"nudge": (topk, k4or8), "hybrid48": (hybrid, k4or8)}
   for name in names:
     data = Tbl(csv(f"~/gits/moot/optimize/{name}.csv"))
     print(name, len(data.x), *[f"{p}:{g:.4f}:{k:.2f}:{d:.4f}:{t:.3f}"
@@ -433,12 +434,12 @@ def eg_smallk():                       # 62 sets: top-k vs hybrid, k=1..3
     print(name, len(data.x), *[f"{p}:{g:.4f}:{k:.2f}:{d:.4f}:{t:.3f}"
           for p, (g, k, d, t) in shootout(data, ps).items()], flush=True)
 
-def rndk48(data, lab):                 # k48 on random labels, same fold
+def rndnudge(data, lab):               # Nudge on random labels, same fold
   return topk(data, acquireRand(data, lab.train))
 
-def eg_rndk48():                       # 62 sets: acq:k48 vs rnd:k48
+def eg_rndnudge():                     # 62 sets: acq:nudge vs rnd:nudge
   names = [l.strip() for l in open("runs/active-sets.txt") if l.strip()]
-  ps = {"k48": (topk, k48), "rnd:k48": (rndk48, k48)}
+  ps = {"nudge": (topk, k4or8), "rnd:nudge": (rndnudge, k4or8)}
   for name in names:
     data = Tbl(csv(f"~/gits/moot/optimize/{name}.csv"))
     print(name, len(data.x), *[f"{p}:{g:.4f}:{k:.2f}:{d:.4f}:{t:.3f}"
@@ -491,27 +492,87 @@ def eg_bingo(reps=5):                  # 62 sets: real vs shuffled columns
           "%s:%s:%s:%.3f:%s" % (d, b, *cells(xs, d, b))
           for d in range(3, 9) for b in range(3, 11)], flush=True)
 
+# Static explanation: one ranked list of (attribute, value) for a whole
+# data set. Rank x columns by how often Nudge changes them on the train
+# rows (x only); values come from the best labels' centroid. Then apply
+# the top j to every test row, j = 0..8: does more of it help more?
+def explain(data, lab, train):
+  goal = mids(data, best(data, lab))
+  plan, n = topk(data, lab), {}
+  for r in train:
+    new = plan(r, k4or8(data))
+    for c in data.x:
+      if new[c.at] != r[c.at]: n[c.at] = n.get(c.at, 0) + 1
+  cols = sorted(data.x, key=lambda c: -n.get(c.at, 0))
+  return [(c, goal[c.at]) for c in cols if n.get(c.at)]
+
+def eg_static(js=range(9), n=100):     # 62 sets: gain from top-j rules
+  names = [l.strip() for l in open("runs/active-sets.txt") if l.strip()]
+  for name in names:
+    data = Tbl(csv(f"~/gits/moot/optimize/{name}.csv"))
+    ys = [data.disty(r) for r in data.rows]
+    room = sum(ys) / len(ys) - min(ys)
+    gain, tops = [0] * len(js), []
+    for f, (train, test) in enumerate(xval(data.rows)):
+      seed(the.seed + f)
+      lab = acquireRand(data, train)
+      rules = explain(data, lab, train)
+      tops.append([c.txt for c, v in rules[:3]])
+      for r in sample(test, min(n, len(test))):
+        ref = referee(data, test, r)
+        for i, j in enumerate(js):
+          new = r[:]
+          for c, v in rules[:j]: new[c.at] = v
+          gain[i] += (ref(r) - ref(new)) / room / (10 * min(n, len(test)))
+    top1 = max(set(t[0] for t in tops), key=[t[0] for t in tops].count)
+    agree = sum(t[0] == top1 for t in tops) / len(tops)
+    print(name, len(data.x), "%.2f" % agree, top1,
+          *["%.3f" % g for g in gain], flush=True)
+
+def static(data, lab):                 # one rule list for every row
+  rules = explain(data, lab, lab.train)
+  def plan(row, k):
+    new = row[:]
+    for c, v in rules[:k]: new[c.at] = v
+    return new
+  return plan
+
+def rndstatic(data, lab):              # static, from random labels
+  rnd = acquireRand(data, lab.train); rnd.train = lab.train
+  return static(data, rnd)
+
+def eg_rndstatic():                    # 62 sets: nudge, rnd:nudge, static
+  names = [l.strip() for l in open("runs/active-sets.txt") if l.strip()]
+  ps = {"nudge": (topk, k4or8), "rnd:nudge": (rndnudge, k4or8),
+        "rnd:static": (rndstatic, k4or8)}
+  for name in names:
+    data = Tbl(csv(f"~/gits/moot/optimize/{name}.csv"))
+    print(name, len(data.x), *[f"{p}:{g:.4f}:{k:.2f}:{d:.4f}:{t:.3f}"
+          for p, (g, k, d, t) in shootout(data, ps).items()], flush=True)
+
 def eg_tabline():                      # one set: batch 1 + TabICL, 1 line
   data = Tbl(csv(the.file))
-  res = shootout(data, {**PLANNERS, "tabicl": (tabicl, k48)})
+  res = shootout(data, {**PLANNERS, "tabicl": (tabicl, k4or8)})
   name = "/".join(the.file.split("/")[-2:])[:-4]
   print(name, len(data.x), *[f"{p}:{g:.4f}:{k:.2f}:{d:.4f}:{t:.3f}"
         for p, (g, k, d, t) in res.items()], flush=True)
 
-CF = {"revise": (revise, k48),
-      "revise@k": (lambda d, l: revise(d, l, True), k48),
-      "dice": (dice, k48), "dice@k": (lambda d, l: dice(d, l, True), k48)}
+CF = {"revise": (revise, k4or8),
+      "revise@k": (lambda d, l: revise(d, l, True), k4or8),
+      "dice": (dice, k4or8),
+      "dice@k": (lambda d, l: dice(d, l, True), k4or8)}
 
-def eg_cfline():                       # one set: k48, TabICL, DiCE, REVISE
+def eg_cfline():                       # one set: Nudge, TabICL, DiCE...
   data = Tbl(csv(the.file))
-  res = shootout(data, {"k48": (topk, k48), "tabicl": (tabicl, k48), **CF})
+  res = shootout(data, {"nudge": (topk, k4or8),
+                        "tabicl": (tabicl, k4or8), **CF})
   name = "/".join(the.file.split("/")[-2:])[:-4]
   print(name, len(data.x), *[f"{p}:{g:.4f}:{k:.2f}:{d:.4f}:{t:.3f}"
         for p, (g, k, d, t) in res.items()], flush=True)
 
-def eg_nsline():                       # one set: k48 vs NSGA-III
+def eg_nsline():                       # one set: Nudge vs NSGA-III
   data = Tbl(csv(the.file))
-  res = shootout(data, {"k48": (topk, k48), "nsga3": (nsga3, k48)})
+  res = shootout(data, {"nudge": (topk, k4or8), "nsga3": (nsga3, k4or8)})
   name = "/".join(the.file.split("/")[-2:])[:-4]
   print(name, len(data.x), *[f"{p}:{g:.4f}:{k:.2f}:{d:.4f}:{t:.3f}"
         for p, (g, k, d, t) in res.items()], flush=True)
@@ -644,13 +705,14 @@ def test_xtree():                      # plans change at most k columns
     for r in test[:20]:
       for k in (0, 1, 3):
         assert sum(a != b for a, b in zip(r, plan(r, k))) <= k
-  print(test[0], "->", xtree(data, lab)(test[0], k48(data)))
+  print(test[0], "->", xtree(data, lab)(test[0], k4or8(data)))
 
 def test_noleak():                     # method code: y via Labels only
   import inspect
   for f in (acquireRand, acquireBestRest, nn, best, toward, topk, nbn,
             xtree, planner, mutate, ranges, randk, tabicl, xk, hybrid,
-            spec, _revise, _dice, shared, sa, nsga3, rndk48):
+            spec, _revise, _dice, shared, sa, nsga3, rndnudge,
+            explain, static, rndstatic):
     assert "disty" not in inspect.getsource(f), f.__name__
   data = Tbl(csv(the.file))
   lab, caught = Labels(data, data.rows[:10]), False

@@ -285,7 +285,7 @@ def ranges(data, lab):
     return new
   return plan
 
-def k48(data): return 4 if len(data.x) <= 11 else 8   # see slope_knee
+def k4or8(data): return 4 if len(data.x) <= 11 else 8  # see slope_knee
 
 # Referee for one row: new -> true d2h of new's nearest test row, among
 # the.near sampled once (so old and new share neighbours); never row.
