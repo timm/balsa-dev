@@ -1,0 +1,686 @@
+\documentclass[conference]{IEEEtran}
+\usepackage[table]{xcolor}
+\usepackage{alltt,booktabs,amsmath,graphicx,array}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+
+% tiny pseudo-code: courier, keywords in bold, comments in grey
+% unbreakable (minipage), indented 1em, scriptsize
+\newenvironment{code}{\par\vspace{\baselineskip}\noindent\hspace*{1em}%
+  \begin{minipage}{\dimexpr\linewidth-1em\relax}\scriptsize\begin{alltt}}%
+  {\end{alltt}\end{minipage}\par\vspace{\baselineskip}}
+\newcommand{\kw}[1]{\textbf{#1}}
+\newcommand{\cm}[1]{\textcolor{gray}{\textit{#1}}}
+\newcommand{\slot}[1]{\textsc{#1}}
+
+\begin{document}
+\title{Slope: Planning From a Handful of Labels}
+\author{\IEEEauthorblockN{Tim Menzies}
+\IEEEauthorblockA{NC State University, USA}}
+\maketitle
+
+\begin{abstract}
+TBD.
+\end{abstract}
+
+\section{Introduction}\label{sec:intro}
+
+A project is doing badly. What should it change? In software
+engineering this \kw{planning} question is asked of tables: each row is
+one option (a configuration, a process, a project), with \kw{x}
+columns we can choose and \kw{y} columns we want to improve. The x
+values are cheap to see. The y values are not: each one means running a
+test suite, deploying a system, or asking an expert. So a planner must
+work from a few dozen \kw{labels}.
+
+This looks hard. A table with 20 attributes of 5 values each describes
+$5^{20}$, about $10^{14}$, different rows. To find a better row in a
+space that large, the literature offers heavy machinery. Active
+learners choose which rows to label. Optimizers such as simulated
+annealing~\cite{kirk83} and NSGA-III~\cite{deb14} search the space.
+Counterfactual explainers such as DiCE~\cite{mothilal20} and
+REVISE~\cite{joshi19} look for the smallest change that flips a model's
+verdict. Tabular foundation models such as TabICL~\cite{qu25} bring
+priors learned from millions of other tables.
+
+\kw{There is a loophole.} The space is large, but the data does not
+use it. Divide a software engineering table into cells and most rows
+fall into surprisingly few of them; divide it more finely and the
+number of cells holding data does not grow. This is the \kw{BINGO
+effect}~\cite{ganguly26}. \S\ref{sec:bingo} explains it, describes a
+test for it, and shows that our 62 data sets pass that test.
+
+The loophole is this. If the data sits in a few places, a planner need
+not model or search the whole space. It only has to find the good place
+and step towards it. We call this the \kw{BINGO assumption}:
+\begin{quote}
+\emph{For this kind of data, (1)~simple model construction is enough;
+and (2)~more elaborate modelling would add little or no value.}
+\end{quote}
+
+To test it, we wrote the simplest planner we could: \kw{rnd:k48}. Label
+45 rows at random. Find the best few. To improve a row, copy the best
+rows' average into the 4 (or, in wide tables, 8) attributes where the
+row differs most. There is no model, no search and no tuning; the
+planning code is about 20 lines (\S\ref{sec:algs}).
+
+We compared it with thirteen other planner variants on optimization
+tasks from the MOOT repository~\cite{moot26} (62 tasks; 60 in the main
+comparison), every planner given 45 labels and scored the same way
+(\S\ref{sec:big}). The BINGO assumption held
+(Fig.~\ref{fig:planners}):
+\begin{itemize}
+\item rnd:k48 ranks first, tied with its variant that chooses labels
+  cleverly, and with a planner guided by TabICL that takes thousands of
+  times as long.
+\item Simulated annealing and NSGA-III rank second, at thousands of
+  times the cost.
+\item DiCE ranks third and REVISE fifth, below a planner that copies
+  values at random.
+\end{itemize}
+
+The contributions of this paper are:
+\begin{enumerate}
+\item A check that the \kw{BINGO effect} holds in 62 optimization
+  tasks (\S\ref{sec:bingo}).
+\item The \kw{BINGO assumption}, stated so that it can be tested, and a
+  test of it.
+\item A \kw{rig} for comparing planners that cannot see the answers:
+  four slots, six rules against leaks, and a referee that scores plans
+  for rows that do not exist (\S\ref{sec:big}).
+\item \kw{rnd:k48}, a planner small enough to read in a minute, that no
+  other method here beats.
+\item Table~\ref{tab:assume}: for nine families of methods, what each
+  assumes about the data, and what we observe.
+\end{enumerate}
+
+We do not claim this for all data. Our tasks are tables of 81 to 7,042
+rows and 3 to 124 attributes, with 45 labels. With many more labels, or
+with data that fails the test of \S\ref{sec:bingo}, the elaborate
+methods may earn their cost.
+
+
+\begin{table*}[!t]
+\caption{What each method assumes about the data, what we observe, and
+what that says about the assumption for this kind of data. $a > b$:
+$a$ ranks above $b$; $a \approx b$: same rank (\S\ref{sec:terms}).
+Planning results (k48, hybrid, xtree, sa, nsga3, dice, revise,
+random, tabicl) are from Fig.~\ref{fig:planners}; scoring results (1nn,
+forest, lgbm, tabicl) are from our earlier optimization study, rerun
+without its leak.}
+\label{tab:assume}
+\centering\scriptsize
+\setlength\tabcolsep{4pt}
+\begin{tabular}{L{.13\textwidth}L{.21\textwidth}L{.29\textwidth}L{.29\textwidth}}
+\textbf{Method} & \textbf{Built for data where\ldots} &
+\textbf{What we observe} & \textbf{What we conclude}\\
+\midrule
+\rowcolor{gray!20}
+Active learning (best/rest) &
+\kw{good rows are rare}: which rows get labelled decides what can be
+learned. &
+rnd:k48 $\approx$ acq:k48.\newline
+rnd:1nn $\approx$ acq:1nn. &
+Good rows are not rare: 45 random labels find them. Choosing what to
+label is not needed.\\
+Decision trees (XTREE) &
+\kw{effects are conditional}: what to change depends on the branch
+(context) a row sits in. &
+k48 $\approx$ hybrid $>$ xtree.\newline
+XTREE-first $>$ top-k only for $k \le 3$. &
+Context matters for the first few changes only. After that, one target
+suits every row.\\
+\rowcolor{gray!20}
+Simulated annealing &
+\kw{local minima} trap greedy moves, so some worse moves must be
+accepted to escape. &
+k48 $>$ sa. &
+No local minima worth escaping: one greedy jump is enough.\\
+Genetic algorithms (NSGA-III) &
+\kw{attributes interact} (non-linearity), so good rows must be bred
+by recombination; goals trade off, so a Pareto front must be kept. &
+k48 $>$ nsga3.\newline
+sa (one summed goal) $\approx$ nsga3 (goals kept apart). &
+Attributes can be changed one at a time, independently. Goals can be
+summed into one.\\
+\rowcolor{gray!20}
+Counterfactual explainers (DiCE, REVISE) &
+\kw{a sharp boundary is nearby}: the smallest change across it is an
+actionable plan. REVISE adds: \kw{data lies on a curved manifold} that
+must be learned. &
+k48 $>$ dice $>$ random $>$ revise.\newline
+Gain rises until 4--12 attributes change.\newline
+k48's plans sit about as near to real rows as revise's. &
+The smallest change is not the best plan. Realism needs no learned
+manifold: copying values from real rows gives it.\\
+Fitted models (forests, boosting) &
+\kw{the response surface is complex} enough to need a trained
+model. &
+1nn $\approx$ forest $>$ lgbm. &
+At 45 labels, looking up the nearest label is as good as fitting a
+model, or better.\\
+\rowcolor{gray!20}
+Foundation models (TabICL) &
+\kw{priors from millions of other tables} are needed to read this
+one. &
+Planning: tabicl $\approx$ k48.\newline
+Scoring: tabicl $>$ 1nn, at 80--175 times the cost. &
+Priors help scoring but not planning. They matter only where that
+cost is acceptable.\\
+Any high-dimensional method &
+\kw{many attributes matter}. &
+Gain levels off after 4--12 changes, in tables of up to 124
+attributes (Fig.~\ref{fig:knee}). &
+Few attributes matter.\\
+\midrule
+\rowcolor{gray!20}
+k48 (top-$k$ to the best centroid) &
+\kw{rows fall into a few small groups}: one group holds the good rows,
+and its centre is a safe target. &
+k48 $\approx$ or $>$ every other planner, at a tiny cost. &
+This assumption holds, and it explains every row above. If rows sit in
+a few groups, any 45 labels reach the good group, one jump gets there,
+and there is no boundary, manifold or surface left to learn.\\
+\end{tabular}
+\end{table*}
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{slope_bingo.png}
+\caption{The BINGO test, per data set (rows in brackets), sorted by the
+gap between before and after (their ratio, as drawn on the log
+axis). Each point is
+the mean over the trials that picked that data set. Red: cells before.
+Yellow: cells after more dimensions or bins.}
+\label{fig:bingo}
+\end{figure*}
+
+%----------------------------------------------------------------------
+\section{The BINGO Effect}\label{sec:bingo}
+
+\subsection{What it is}
+Take a table and pick $d$ \kw{dimensions} (ways to place a row on a
+line). Cut each dimension into $b$ \kw{bins}. Every row now falls into
+one \kw{cell}, a combination of bins, and there are $b^d$ possible
+cells. Like numbers on a bingo card, the rows could land anywhere.
+
+The BINGO effect~\cite{ganguly26} says that they do not. Divide a table
+by $d_1$ dimensions of $b_1$ bins each, and count the cells that hold
+data, $\mathit{cells}_1$. Divide it again, more finely, by
+$d_2 \ge d_1$ dimensions and $b_2 \ge b_1$ bins (at least one strictly
+greater), and count $\mathit{cells}_2$. Then
+\[ \mathit{cells}_2 \approx \mathit{cells}_1 \]
+even though the number of possible cells has grown from $b_1^{d_1}$ to
+$b_2^{d_2}$. Finer divisions find no new places where the data lives.
+
+\subsection{The test}
+We repeated the test of~\cite{ganguly26} on our 62 data sets. It uses x
+values only, so it needs no labels and can be run before any planning:
+\begin{code}
+\kw{repeat} 1000 times:
+  d1 = any(3..8);   d2 = any(d1..8)
+  b1 = any(3..10);  b2 = any(b1..10)
+  \kw{if} d2 > d1 \kw{or} b2 > b1:
+    data = any(data sets)
+    \kw{for} d, b \kw{in} (d1, b1), (d2, b2):
+      \kw{print}(count(c \kw{for} c \kw{in} cells(data, d, b)
+                  \kw{if} len(c) >= 2*d))
+\end{code}
+\noindent
+\kw{Dimensions} come from FastMap~\cite{faloutsos95}: pick $d+1$ rows
+that are far apart; each consecutive pair defines one dimension, and a
+row's position on it follows from its distances to the pair (the cosine
+rule). Each dimension is cut into $b$ equal-width \kw{bins}. As
+in~\cite{ganguly26}, a cell counts only if it holds at least $2d$ rows,
+which filters out noise and outliers.
+
+
+\subsection{Results}
+Fig.~\ref{fig:bingo} shows the outcome of the 1,000 trials. Between
+``before'' and ``after'', the median number of possible cells grew from
+10,000 to 4.8 million. The mean number of cells holding data went from
+39 to 21. In 87\% of trials, dividing the data more finely gave no more
+cells than before. Per data set, the yellow line sits on or below the
+red line for 60 of the 62 data sets: our data shows the BINGO effect.
+
+\subsection{What this means for AI modelling}
+Much of AI's machinery exists to cope with large spaces. Search
+explores them. Fitted models generalise across them. Generative models
+learn their shape. Active learners ration the labels needed to cover
+them. All of that effort is spent on the space of what \emph{could}
+happen.
+
+BINGO says that, for this kind of data, what \emph{does} happen
+occupies a small part of that space. Four predictions follow, and each
+can be tested:
+\begin{enumerate}
+\item \kw{A few labels are enough}, even if chosen at random: there are
+  few places to sample.
+\item \kw{One step is enough}: the centre of the best labels marks the
+  good place, and a row can move straight towards it.
+\item \kw{Leaving the data is risky}: a method that proposes rows far
+  from any real row is working where nothing can vouch for it.
+\item \kw{Elaborate modelling adds little}: there is not much left to
+  explore, generalise over, or learn.
+\end{enumerate}
+Together these are the BINGO assumption of \S\ref{sec:intro}. The rest of this paper
+tests them. \S\ref{sec:big} describes the rig, \S\ref{sec:algs} the
+methods, and \S\ref{sec:results} the results;
+Table~\ref{tab:assume} gives the outcome, method by method.
+
+%----------------------------------------------------------------------
+\section{The Big Picture}\label{sec:big}
+
+We have a table of rows. Each row has \kw{x} columns (choices, cheap to
+see) and \kw{y} columns (goals, slow and costly to measure). We may pay
+for only a few \kw{labels} (a row's \kw{y} values). From those, we want
+a \kw{plan}: for some row that is doing badly, change a few of its
+\kw{x} values so that it does better.
+
+Every treatment studied here is the same loop with four
+\kw{slots}. Each slot can be filled in different ways; the loop around
+them never changes:
+
+\begin{code}
+\kw{for} train, test \kw{in} xval(rows, 5\(\times\)2):
+  lab  = \slot{Acquire}(train, B) \cm{# y via lab only}
+  m    = \slot{Model}(lab)        \cm{# row \(\to\) d2h}
+  plan = \slot{Plan}(m, lab)      \cm{# row, k \(\to\) row'}
+  \kw{for} r \kw{in} sample(test, 100):
+    near  = sample(test, 128) - \{r\}
+    gain += \slot{Referee}(near, r)
+          - \slot{Referee}(near, plan(r, k))
+\end{code}
+
+\noindent
+\slot{Acquire}, \slot{Model} and \slot{Plan} are the treatments.
+\slot{Referee} is the judge. It is fixed, and it is the only part of the
+loop that may look at every \kw{y}.
+
+\begin{table}[!b]
+\caption{The slots, and how this paper fills them.}\label{tab:slots}
+\centering\small
+\begin{tabular}{@{}p{.17\linewidth}p{.75\linewidth}@{}}
+\toprule
+\textbf{Slot} & \textbf{Fillers studied}\\
+\midrule
+\slot{Acquire} & \kw{random} rows (prefix \kw{rnd:}); \kw{best/rest}
+  (prefix \kw{acq:}): start with a few random labels, then label the
+  pool row nearest the best labels and farthest from the rest.\\
+\slot{Model} & \kw{none} (a centroid of the best labels);
+  \kw{1nn} over the labels; a \kw{regression tree}; \kw{TabICL}~\cite{qu25};
+  a best-vs-rest \kw{classifier} (a random forest for
+  DiCE, a small neural net plus autoencoder for REVISE).\\
+\slot{Plan} & \kw{top-k}, called \kw{k48} when $k$ follows the k48
+  rule (move the $k$ most different attributes to the best centroid); \kw{nbn} (to the nearest best label);
+  \kw{ranges}~\cite{alves10}; \kw{XTREE}~\cite{krishna17};
+  \kw{hybrid} (XTREE first, then top-k); \kw{random};
+  \kw{SA}~\cite{kirk83}; \kw{NSGA-III}~\cite{deb14};
+  \kw{DiCE}~\cite{mothilal20}; \kw{REVISE}~\cite{joshi19}.\\
+\slot{Referee} & fixed: true d2h of the row's nearest hold-out
+  neighbour.\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Scoring a row}
+Each goal column is normalised to 0..1 and given its ideal value
+(1 to maximise, 0 to minimise). A row's \kw{distance to heaven} is
+\[
+\mathit{d2h}(r) = \Big(\tfrac{1}{|Y|}\textstyle\sum_{c \in Y}
+   (\mathit{norm}_c(r_c) - \mathit{ideal}_c)^2\Big)^{1/2}
+\]
+so lower is better. Results are reported as \kw{win}: 0 means an
+average row, 1 means the best row in the data:
+\[
+\mathit{win}(d) = \frac{\mu - d}{\mu - \mathit{lo}}
+\]
+where $\mu$ and $\mathit{lo}$ are the mean and least d2h of all rows.
+
+\subsection{The Referee}
+A plan usually invents a row that does not exist, so its \kw{y} cannot
+be looked up. The referee scores any row by the true d2h of its nearest
+real row among 128 hold-out rows. Before and after are scored by the
+same 128 neighbours, so a plan that changes nothing scores a gain of
+exactly zero.
+
+\subsection{The rules}
+Each rule below came from a leak or an artefact we found while building
+this rig; each is now checked by code.
+\begin{enumerate}
+\item \kw{y only from labels.} Treatments see \kw{y} only through
+  \texttt{lab}; asking for the \kw{y} of an unlabelled row raises an
+  error.
+\item \kw{Training never touches the hold-out.} \slot{Acquire} draws its
+  pool from \texttt{train} only.
+\item \kw{Grade on the hold-out; never plan with it.}
+\item \kw{Score before and after the same way} (same neighbours).
+\item \kw{Report measured gains}, never a model's own forecast.
+\item \kw{Compare at equal effort}: plans are capped at $k$ changed
+  attributes.
+\end{enumerate}
+
+%----------------------------------------------------------------------
+\section{Algorithms}\label{sec:algs}
+TBD: one paragraph and a few lines of code per treatment. Two are
+written up so far.
+
+\subsection{Acquire: random and best/rest}
+Both draw a pool of 256 rows from \texttt{train} (never from
+\texttt{test}) and buy $B=45$ labels from it. \kw{random} takes the
+first 45. \kw{best/rest} labels four at random, then repeatedly splits
+its labels into \kw{best} (the $\sqrt{n}$ with least d2h) and
+\kw{rest}, and buys the pool row closest to the centroid of best and
+furthest from the centroid of rest:
+\begin{code}
+\kw{def} bestRest(train, B=45):
+  pool = sample(train, 256)
+  lab  = [pool.pop() \kw{for} _ \kw{in} range(4)]
+  \kw{while} len(lab) < B:
+    best, rest = split(lab)  \cm{# best: top \(\sqrt{n}\)}
+    pool.sort(key=\kw{lambda} x: dist(x,mid(rest))
+                           - dist(x,mid(best)))
+    lab += [pool.pop()]      \cm{# near best, far rest}
+  \kw{return} lab
+\end{code}
+
+\subsection{Plan: top-k and k48}
+Take the centroid of the best labels. For a row, find the $k$
+attributes where it differs most from that centroid and copy the
+centroid's values into them; leave everything else alone. No model is
+fitted and nothing is searched:
+\begin{code}
+\kw{def} topk(lab):
+  goal = mid(best(lab))
+  \kw{def} plan(row, k):
+    new  = row.copy()
+    cols = sorted(X, key=\kw{lambda} c:
+                  -dist(row[c], goal[c]))
+    \kw{for} c \kw{in} cols[:k]: new[c] = goal[c]
+    \kw{return} new
+  \kw{return} plan
+\end{code}
+\noindent
+\kw{k48} is top-k with $k=4$ for tables of at most 11 x columns, else 8.
+\kw{acq:k48} plans from best/rest labels; \kw{rnd:k48} from random
+ones.
+
+\section{The Rig}\label{sec:rig}
+TBD: data (62 MOOT~\cite{moot26} sets), 5$\times$2
+cross-validation~\cite{dietterich98}, how training rows are selected,
+how a model and a planner are built, statistics, runtimes.
+
+%----------------------------------------------------------------------
+\section{Results}\label{sec:results}
+
+We ran two studies, in this order. The first asks how many attributes a
+plan should change; its answer fixes $k$ (Fig.~\ref{fig:knee},
+\S\ref{sec:knee}). The second uses that $k$ to compare fifteen planner
+variants (Fig.~\ref{fig:planners}, \S\ref{sec:terms} onwards).
+
+\subsection{Study 1: how many attributes to change}\label{sec:knee}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{slope_knee.png}
+\caption{Study 1. Win gain of top-$k$ as $k$ grows from 0 to 40, for
+tables grouped by their number of x columns. Solid lines: mean over the
+data sets in a group. Dashed lines: standard error of that mean. Big
+dots: each line's \kw{elbow}.}
+\label{fig:knee}
+\end{figure}
+
+Top-$k$ (\S\ref{sec:algs}) has one setting: $k$, the number of
+attributes it moves to the best centroid. To choose it, we ran top-$k$
+with $k = 0, 1, \ldots, 10, 12, 15, 20, 25, 30, 40$ on all 62 data sets.
+For each data set we made 10 folds (5$\times$2 cross-validation). In
+each fold, best/rest bought 45 labels from \texttt{train}; top-$k$ then
+planned for 50 rows drawn from the \kw{worse half} of \texttt{test}
+(rows whose true d2h is worse than the hold-out's median; only the
+evaluator sees this); and the referee (\S\ref{sec:big}) scored each row
+before and after.
+
+Fig.~\ref{fig:knee} plots the mean \kw{win gain} against $k$: 0 means
+the plans changed nothing; 1 means they moved an average row to the
+best row. Rows from the worse half have far to go, so a gain can pass 1
+(a row that starts below average can gain more than the distance from
+average to best). There is one line per group of tables, grouped by
+number of x columns, and one for all 62. At $k=0$ every line is exactly
+zero, as the referee guarantees.
+
+The \kw{elbow} of a line is the point furthest above the straight line
+from its start ($k=0$) to its plateau: past it, more changes add
+little. The elbows sit at $k=4$ for tables with fewer than 6 x columns,
+$k=6$ for 6 to 11 columns, $k=9$ for 12 to 24, and $k=12$ for more than
+24; for all 62 sets together, $k=7$.
+
+Two things follow. First, a few changes capture most of the gain, even
+in tables with dozens of attributes. Second, we can fix $k$ with a
+simple rule, \kw{k48}: $k=4$ for tables of at most 11 x columns, else
+$k=8$. It is a rounding of these elbows, and a little low for the nine
+widest tables, where the elbow is at 12 and gain still creeps up to
+$k=20$. Study~2 uses k48 throughout. It plans for 100 random
+\texttt{test} rows per fold, not the worse half, so its gains are
+smaller than those of Fig.~\ref{fig:knee}.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{slope_planners.png}
+\caption{Study 2. Fifteen planner variants on 60 data sets. \textbf{Left:} mean
+\kw{win gain} per planner, with whiskers of $\pm$ one standard error
+($\mathit{sd}/\sqrt{n}$, $n=60$ data sets). Colours and the dotted
+bands show \kw{rank} (rank=1 is best; green best, red worst).
+\textbf{Right:} \kw{secs per data set}, log scale; the bracket
+$[{=}N]$ says that planner took $N$ times as long as rnd:k48, the
+cheapest; $N$k means thousands. All terms are defined in \S\ref{sec:terms}.}
+\label{fig:planners}
+\end{figure*}
+
+\subsection{Study 2: terms used in Fig.~\ref{fig:planners}}\label{sec:terms}
+\begin{itemize}
+\item \textbf{Data sets.} 62 optimization tables from MOOT~\cite{moot26}. Two
+  (Scrum1k, with 124 x columns, and a house-price table with 77) are
+  dropped because the CPython run (TabICL, DiCE and REVISE together)
+  did not finish them within its 30-minute cap per data set; to keep
+  every planner on the same sets, all results use the remaining 60.
+\item \textbf{Folds.} 5$\times$2 cross-validation~\cite{dietterich98}: five
+  times, shuffle the rows and cut them in half; each half is once
+  \texttt{train} and once \texttt{test}. That is 10 folds per set.
+\item \textbf{Labels.} In each fold, \slot{Acquire} buys 45 labels from
+  \texttt{train} with the \kw{best/rest} rule of Table~\ref{tab:slots}.
+  Every planner sees the same 45 labels, except \kw{rnd:k48}.
+\item \textbf{acq: and rnd:.} The \slot{Acquire} used: \kw{acq:} is
+  best/rest, \kw{rnd:} is random. Both use the same fold, test rows and
+  referee neighbours, so they differ only in which 45 rows were
+  labelled. rnd:k48 ran in its own PyPy run, and its time includes its
+  random acquisition.
+\item \textbf{Rows planned.} In each fold, 100 \texttt{test} rows are picked at
+  random and every planner plans each of them: 1,000 plans per planner
+  per data set.
+\item \textbf{$k$.} The most attributes a plan may change. We use the
+  \kw{k48} rule: $k=4$ if the table has at most 11 x columns, else
+  $k=8$ (chosen from the sweep of Fig.~\ref{fig:knee}, the elbows of
+  which sit at $k=4$ to $12$).
+\item \textbf{Win gain.} Referee score before minus after, in win units
+  (\S\ref{sec:big}): 0 means no change; 1 means the plan moved an
+  average row to the best row. A data set's value is the mean over its
+  1,000 plans; the figure shows the mean over the 60 data sets.
+\item \textbf{Rank.} Planners are sorted by their median per-set win gain. Walking
+  down that list, a planner joins the rank above unless it differs from
+  all planners pooled in that rank, in which case it starts a new rank.
+  ``Differs'' means Cliff's delta~\cite{cliff93} above 0.195 \emph{or} a
+  Kolmogorov-Smirnov test at the 95\% level, over the 60 per-set
+  values.
+\item \textbf{Secs per data set.} Wall-clock seconds spent \emph{inside} the
+  planner, summed over the 10 folds: building it (fitting any model,
+  growing any tree) plus making its 1,000 plans. It excludes
+  \slot{Acquire} and the \slot{Referee}, which are the same for all.
+  Since there are 1,000 plans, seconds per data set also equals
+  milliseconds per plan.
+\item \textbf{Interpreter.} Each planner runs as it would be shipped. The
+  pure-Python planners (all of slope's, plus SA) run under PyPy. Those
+  that need numpy, torch or scikit-learn (TabICL, DiCE, REVISE,
+  NSGA-III) run under CPython~3.13. ``acq:k48 (CPython)'' is
+  acq:k48 timed again inside the CPython run.
+\item \textbf{$[{=}N]$.} Seconds divided by the seconds of rnd:k48,
+  the cheapest planner ($N$k means thousands). Caveat: rnd:k48 ran
+  alone, while the other runs did four data sets at a time on a 10-core
+  laptop and so ran slower. The same k48 code took 0.005\,s per set
+  alone and 0.03--0.05\,s under load, so ratios for the other planners
+  are up to about ten times too high; their order of magnitude stands.
+\item \textbf{@k.} DiCE and REVISE are free to change any number of
+  attributes. ``dice@k'' and ``revise@k'' keep only the $k$ largest of
+  those changes, for comparison at equal effort; they reuse the same
+  counterfactuals, so their time is that of their parent.
+\item \textbf{hybrid.} XTREE's changes first, then top-k fills any remaining
+  budget up to $k$.
+\end{itemize}
+
+\subsection{Study 2: what Fig.~\ref{fig:planners} says}
+
+\textbf{Cheap is enough.} Rank~1 holds seven rows with mean gains
+0.45--0.50: hybrid, TabICL, acq:k48 (under both interpreters), rnd:k48,
+nbn and ranges. The cheapest of them, rnd:k48, takes 0.005 seconds per
+data set (0.005\,ms per plan). TabICL ties it at thousands of times the
+cost (44~s per set). Moving a bad row's $k$ most different attributes to the
+centroid of the best labels is as good as anything we tried.
+
+\textbf{Clever acquisition does not help.} k48 planning from 45
+\emph{random} labels gains 0.48, against 0.50 from best/rest labels.
+The two share rank~1: best/rest is ahead on 37 of 60 sets, behind on 22,
+and the difference is too small for our test to call it real. The same
+holds for scoring with 1nn in our earlier study, once a leak there is
+fixed: 84.2 with random labels, 84.3 with best/rest. Here, choosing
+which rows to label buys almost nothing.
+
+\textbf{Searching a guess loses.} SA and NSGA-III rank~2 (gains 0.35 and
+0.31), at 112 and 152 seconds per set, against rnd:k48's 0.005. Both search hard against a
+guess built from the 45 labels (the y of the nearest label). Such a
+guess is only right near the labels; search drives plans away from
+them, into regions the guess knows nothing about, and the measured gain
+falls. Their plans also land further from any real row than k48's
+(mean distance 0.218 for SA and 0.263 for NSGA-III, against 0.205).
+
+\textbf{XTREE alone does little, but well.} XTREE ranks~2 (0.29), but it
+changes about one attribute per plan where k48 changes five. At equal
+effort it is the better chooser: in a separate run, XTREE-first beat
+top-k by 0.13 win at $k=1$, 0.07 at $k=2$ and 0.03 at $k=3$. That is why
+the hybrid, XTREE first, ties for the top.
+
+\textbf{Counterfactual explainers are the wrong tool here.} DiCE ranks~3
+(0.24) and REVISE ranks~5 (0.08), and capping them at $k$ changes
+(@k) makes no difference. Both look for the smallest change that flips
+a classifier, here one trained to tell the best labels from the rest.
+With 45 labels that classifier is weak; REVISE often finds no flip at
+all and returns the row unchanged, and DiCE's flips need not improve
+the true goals. They are also the slowest: DiCE takes 281 seconds per set.
+
+\textbf{Random is a floor, not zero.} Setting $k$ random attributes to
+the values of random labels gains 0.13: the labels lean towards good
+rows, so even blind copying helps a little. Every other planner beats
+it.
+
+\textbf{Why simple wins.} If rows were spread evenly over the space, a
+few dozen labels could not locate a good region, and a centroid of
+seven labels would be a poor target. That k48 matches every elaborate
+planner, while search away from the labels loses, says the data occupies
+few regions: the BINGO effect~\cite{ganguly26}.
+
+\subsection{Threats to validity}
+Two data sets are missing (above). REVISE is our port of CARLA's
+code~\cite{pawelczyk21} to current PyTorch, with two changes: its
+autoencoder trains for a fixed 2,000 steps (CARLA's five epochs are a
+few dozen steps on small tables), and its loss is the standard per-row
+one (CARLA's mixes a mean and a sum, which collapsed every decoding to
+one row). NSGA-III uses pymoo~\cite{blank20} with 52 reference
+directions and 20 generations; DiCE uses its random method with
+default settings. Other settings could change those methods' gains,
+but not by enough to close a gap of 0.25--0.4 win.
+
+%----------------------------------------------------------------------
+\begin{thebibliography}{99}
+
+\bibitem{alves10}
+T.~L. Alves, C.~Ypma, and J.~Visser, ``Deriving metric thresholds from
+benchmark data,'' in \emph{Proc. ICSM}, 2010, pp.~1--10.
+\url{https://doi.org/10.1109/ICSM.2010.5609747}
+
+\bibitem{blank20}
+J.~Blank and K.~Deb, ``pymoo: Multi-objective optimization in Python,''
+\emph{IEEE Access}, vol.~8, pp.~89497--89509, 2020.
+\url{https://doi.org/10.1109/ACCESS.2020.2990567}
+
+\bibitem{cliff93}
+N.~Cliff, ``Dominance statistics: Ordinal analyses to answer ordinal
+questions,'' \emph{Psychological Bulletin}, vol.~114, no.~3,
+pp.~494--509, 1993.
+\url{https://doi.org/10.1037/0033-2909.114.3.494}
+
+\bibitem{deb14}
+K.~Deb and H.~Jain, ``An evolutionary many-objective optimization
+algorithm using reference-point-based nondominated sorting approach,
+part~I,'' \emph{IEEE Trans. Evol. Comput.}, vol.~18, no.~4,
+pp.~577--601, 2014.
+\url{https://doi.org/10.1109/TEVC.2013.2281535}
+
+\bibitem{dietterich98}
+T.~G. Dietterich, ``Approximate statistical tests for comparing
+supervised classification learning algorithms,'' \emph{Neural
+Computation}, vol.~10, no.~7, pp.~1895--1923, 1998.
+\url{https://doi.org/10.1162/089976698300017197}
+
+\bibitem{faloutsos95}
+C.~Faloutsos and K.-I. Lin, ``FastMap: A fast algorithm for indexing,
+data-mining and visualization of traditional and multimedia datasets,''
+\emph{ACM SIGMOD Record}, vol.~24, no.~2, pp.~163--174, 1995.
+\url{https://doi.org/10.1145/568271.223812}
+
+\bibitem{ganguly26}
+K.~K. Ganguly and T.~Menzies, ``How low can you go? The data-light SE
+challenge,'' arXiv:2512.13524, 2026.
+\url{https://doi.org/10.48550/arXiv.2512.13524}
+
+\bibitem{joshi19}
+S.~Joshi, O.~Koyejo, W.~Vijitbenjaronk, B.~Kim, and J.~Ghosh,
+``Towards realistic individual recourse and actionable explanations in
+black-box decision making systems,'' arXiv:1907.09615, 2019.
+\url{https://doi.org/10.48550/arXiv.1907.09615}
+
+\bibitem{kirk83}
+S.~Kirkpatrick, C.~D. Gelatt, and M.~P. Vecchi, ``Optimization by
+simulated annealing,'' \emph{Science}, vol.~220, no.~4598,
+pp.~671--680, 1983.
+\url{https://doi.org/10.1126/science.220.4598.671}
+
+\bibitem{krishna17}
+R.~Krishna, T.~Menzies, and L.~Layman, ``Less is more: Minimizing code
+reorganization using XTREE,'' \emph{Inf. Softw. Technol.}, vol.~88,
+pp.~53--66, 2017.
+\url{https://doi.org/10.1016/j.infsof.2017.03.012}
+
+\bibitem{moot26}
+T.~Menzies \emph{et al.}, ``MOOT: A repository of many multi-objective
+optimization tasks,'' in \emph{Proc. MSR}, 2026, arXiv:2511.16882.
+\url{https://doi.org/10.48550/arXiv.2511.16882}
+
+\bibitem{mothilal20}
+R.~K. Mothilal, A.~Sharma, and C.~Tan, ``Explaining machine learning
+classifiers through diverse counterfactual explanations,'' in
+\emph{Proc. FAT*}, 2020, pp.~607--617.
+\url{https://doi.org/10.1145/3351095.3372850}
+
+\bibitem{pawelczyk21}
+M.~Pawelczyk, S.~Bielawski, J.~van~den~Heuvel, T.~Richter, and
+G.~Kasneci, ``CARLA: A Python library to benchmark algorithmic recourse
+and counterfactual explanation algorithms,'' in \emph{Proc. NeurIPS
+Datasets and Benchmarks}, 2021.
+\url{https://doi.org/10.48550/arXiv.2108.00783}
+
+\bibitem{qu25}
+J.~Qu, D.~Holzm\"uller, G.~Varoquaux, and M.~Le~Morvan, ``TabICL: A
+tabular foundation model for in-context learning on large data,'' in
+\emph{Proc. ICML}, 2025.
+\url{https://doi.org/10.48550/arXiv.2502.05564}
+
+\end{thebibliography}
+\end{document}

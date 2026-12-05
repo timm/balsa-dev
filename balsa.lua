@@ -429,9 +429,9 @@ function ranked(pool,both,best,rest)
   return keysort(pool,function(r)
     return distx(both,r,rm) - distx(both,r,bm) end) end
 
-function acquire(tb,y,warm,budget,smart)
+function acquire(tb,rows,y,warm,budget,smart)
   local pool,head,both,best,rest
-  pool = pick(tb.rows,the.pool)
+  pool = pick(rows,the.pool)       -- train rows only: never the hold-out
   head = {tb.cols.names}
   both, best, rest = Tbl(head), Tbl(head), Tbl(head)
   for _ = 1, warm do

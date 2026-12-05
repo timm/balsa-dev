@@ -31,9 +31,9 @@ def label(both, best, rest, row, y):
   while len(best.rows) > int(len(both.rows) ** the.bexp):
     best.add(rest.add(max(best.rows, key=y)), -1)
 
-def acquire(tb, y, warm, budget, smart=True):
+def acquire(tb, train, y, warm, budget, smart=True):
   "Label budget pool rows: smart chases the best centroid; else random."
-  pool = shuffle(tb.rows)[:the.pool]
+  pool = shuffle(train)[:the.pool]   # train rows only: never the hold-out
   head = [tb.cols.names]
   both, best, rest = Tbl(head), Tbl(head), Tbl(head)
   for _ in range(warm):
@@ -131,7 +131,7 @@ def scorer(tb, y):
 def optimize(tb, train, test, rank, smart=True):
   "Acquire on train, rank test, check the top C, grade the best."
   y, b = (lambda r: tb.disty(r)), the.budget - the.check
-  both, best, rest = acquire(tb, y, the.warm, b, smart)
+  both, best, rest = acquire(tb, train, y, the.warm, b, smart)
   key = rank(tb, both, best, rest)
   if hasattr(key, "test"): key.test = test     # batch rankers fill once
   checked = sorted(test, key=key)[:the.check]

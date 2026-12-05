@@ -113,7 +113,7 @@ function scorer(tb,y)               -- 0..100 against the table's best
 function optimize(tb,train,test,rank,smart)
   local y,both,key,top,got
   y = function(r) return tb:disty(r) end
-  both = acquire(tb,y,the.warm,the.budget - the.check,smart)
+  both = acquire(tb,train,y,the.warm,the.budget - the.check,smart)
   key = rank(tb,both)
   top = keysort(test,key)
   got = top[1]

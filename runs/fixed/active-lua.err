@@ -1,0 +1,1 @@
+ARMS=knn,b30 ACQS=ar luajit balsa_paper.lua --optimize runs/active-sets.txt >  42.24s user 0.46s system 97% cpu 43.779 total

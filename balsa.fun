@@ -428,9 +428,9 @@ fun ranked(pool,both,best,rest) {
   return keysort(pool,fun(r) {
     return distx(both,r,rm) - distx(both,r,bm) }) }
 
-fun acquire(tb,y,warm,budget,smart) {
+fun acquire(tb,rows,y,warm,budget,smart) {
   let pool,names,both,best,rest
-  pool  = pick(tb.rows,the.pool)
+  pool  = pick(rows,the.pool)     -- train rows only: never the hold-out
   names = tb.cols.names
   both, best, rest = Tbl({names}), Tbl({names}), Tbl({names})
   for _ = 1, warm {

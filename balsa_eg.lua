@@ -448,7 +448,7 @@ eg["--acquire"] = function()
   for v = 1, 300 do push(rows,{v, v}) end              -- best: small Y
   tb = Tbl(rows)
   y = function(r) return tb:disty(r) end
-  both, best, rest = acquire(tb,y,4,30,true)
+  both, best, rest = acquire(tb,tb.rows,y,4,30,true)
   assert(#both.rows == 30 and #best.rows + #rest.rows == 30
          and #best.rows == math.floor(30 ^ the.bexp)
          and mean(map(best.rows,y)) < mean(map(rest.rows,y)))
