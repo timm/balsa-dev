@@ -176,20 +176,30 @@ Few attributes matter.\\
 \midrule
 \rowcolor{gray!20}
 k48 (top-$k$ to the best centroid) &
-\kw{rows fall into a few small groups}: one group holds the good rows,
-and its centre is a safe target. &
+the \kw{BINGO assumption}: (1)~simple model construction is enough;
+and (2)~more elaborate modelling would add little or no value. &
 k48 $\approx$ or $>$ every other planner, at a tiny cost. &
 This assumption holds, and it explains every row above. If rows sit in
 a few groups, any 45 labels reach the good group, one jump gets there,
 and there is no boundary, manifold or surface left to learn.\\
 \end{tabular}
 \end{table*}
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{slope_toy.pdf}
+\caption{An illustration (synthetic data): five tight clumps (large
+dots) and two thin clouds (small dots). Shaded: cells holding data (at least 4
+rows). Cutting sixteen times more finely, fewer cells hold data
+(7 to 5).}
+\label{fig:toy}
+\end{figure}
+
 \begin{figure*}[!t]
 \centering
 \includegraphics[width=\textwidth]{slope_bingo.png}
 \caption{The BINGO test, per data set (rows in brackets), sorted by the
-gap between before and after (their ratio, as drawn on the log
-axis). Each point is
+vertical gap between before and after, as drawn: smallest gap on the
+left. Each point is
 the mean over the trials that picked that data set. Red: cells before.
 Yellow: cells after more dimensions or bins.}
 \label{fig:bingo}
@@ -212,6 +222,16 @@ greater), and count $\mathit{cells}_2$. Then
 \[ \mathit{cells}_2 \approx \mathit{cells}_1 \]
 even though the number of possible cells has grown from $b_1^{d_1}$ to
 $b_2^{d_2}$. Finer divisions find no new places where the data lives.
+
+Fig.~\ref{fig:toy} shows how this can happen. It holds five tight
+clumps and two thin clouds of rows. Cut into $3 \times 3$ cells, seven
+cells hold data. Cut sixteen times more finely, into $12 \times 12$,
+only five do. Each clump fits inside one small cell, so it still
+counts. Each cloud is spread over many small cells, none holding the 4
+rows a cell needs, so it no longer counts. Finer cuts add cells that are
+empty, or nearly so. Data spread evenly would do the opposite: the
+finer the cut, the more cells it would fill. The BINGO effect says that
+our data behaves like Fig.~\ref{fig:toy}.
 
 \subsection{The test}
 We repeated the test of~\cite{ganguly26} on our 62 data sets. It uses x
