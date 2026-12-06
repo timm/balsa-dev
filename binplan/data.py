@@ -14,12 +14,9 @@ class Box(dict):                       # a dict, with dot access too
   __getattr__, __setattr__ = dict.get, dict.__setitem__
   def __repr__(i): return type(i).__name__ + say(dict(i))
 
-def of(doc):                           # @of("..") def f(i:Num): f -> Num.f
-  def deco(fn):
-    fn.__doc__ = doc
-    setattr(fn.__annotations__[fn.__code__.co_varnames[0]], fn.__name__, fn)
-    return fn
-  return deco
+def methods(g, rx=r"([a-z]\w*)4([A-Z]\w*)$"):  # sub4Num -> Num.sub
+  for k, v in list(g.items()):
+    if (m := re.match(rx, k)) and m[2] in g: setattr(g[m[2]], m[1], v)
 
 # columns ---------------------------------------------------------------
 # Upper = Num, else Sym. Ends: + - goal, ! class, X skip. ? = unknown.

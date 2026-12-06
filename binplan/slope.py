@@ -11,14 +11,15 @@ from random import choice, random, sample, seed
 from data import *
 
 # column extras: what DE needs from a column
-@of("DE: a + f(m-a) + f(b-c), 3 sd clip")
-def mutate(i:Num, a, m, b, c):
+def mutate4Num(i, a, m, b, c):         # DE: a + f(m-a) + f(b-c), 3 sd clip
   if "?" in (a, m, b, c): return a
   v = a + the.f * (m - a) + the.f * (b - c)
   return max(i.mu - 3 * i.sd(), min(i.mu + 3 * i.sd(), v))
 
-@of("DE on symbols: one of the two donors")
-def mutate(i:Sym, a, m, b, c): return choice([b, c])
+def mutate4Sym(i, a, m, b, c):         # DE on symbols: one of two donors
+  return choice([b, c])
+
+methods(globals())                     # mutate4Num -> Num.mutate, ...
 
 # acquire ---------------------------------------------------------------
 # Trainers: given the train rows, return their Labels.

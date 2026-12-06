@@ -161,8 +161,9 @@ methods may earn their cost.
 \caption{What each method assumes about the data, what we observe, and
 what that says about the assumption for this kind of data. $a > b$:
 $a$ ranks above $b$; $a \approx b$: same rank (\S\ref{sec:terms}).
-Planning results (binplan, xtree, sa, nsga3, dice, revise,
-random, tabicl) are from Fig.~\ref{fig:planners}; scoring results (1nn,
+Rows are grouped as in Table~\ref{tab:planners}. Planning results
+(binplan, hybrid, xtree, sa, nsga3, dice, revise, random, tabicl) are
+from Fig.~\ref{fig:planners}; scoring results (1nn,
 forest, lgbm, tabicl) are from our earlier optimization study, rerun
 without its leak.}
 \label{tab:assume}
@@ -172,20 +173,42 @@ without its leak.}
 \textbf{Method} & \textbf{Built for data where\ldots} &
 \textbf{What we observe} & \textbf{What we conclude}\\
 \midrule
+\multicolumn{4}{@{}l}{\textbf{Contrast, landing at a destination}}\\
 \rowcolor{gray!20}
-Active learning (best/rest) &
-\kw{good rows are rare}: which rows get labelled decides what can be
-learned. &
-rnd:binplan2 $\approx$ acq:binplan2.\newline
-rnd:1nn $\approx$ acq:1nn. &
-Good rows are not rare: 45 random labels find them. Choosing what to
-label is not needed.\\
-Decision trees (XTREE) &
+Decision trees (XTREE, hybrid) &
 \kw{effects are conditional}: what to change depends on the branch
 (context) a row sits in. &
-binplan $>$ xtree. &
+binplan $>$ xtree.\newline
+hybrid $\approx$ binplan. &
 One list, applied only where a row fails it, beats advice that depends
-on the row's branch.\\
+on the row's branch. A tree's first few changes are a good start, but
+not better than the list.\\
+\midrule
+\multicolumn{4}{@{}l}{\textbf{Contrast, landing at a boundary}}\\
+\rowcolor{gray!20}
+Counterfactual explainers (DiCE, REVISE) &
+\kw{a sharp boundary is nearby}: the smallest change across it is an
+actionable plan. REVISE adds: \kw{data lies on a curved manifold} that
+must be learned. &
+binplan $>$ dice $>$ random $>$ revise.\newline
+binplan's plans sit about as near to real rows (0.21) as revise's
+(0.19). &
+The same contrast does better as a destination than as a boundary:
+with 45 labels the edge is uncertain, and the smallest change across it
+often lands on the wrong side. Realism needs no learned manifold:
+moving a value into a bin real rows occupy gives it.\\
+\midrule
+\multicolumn{4}{@{}l}{\textbf{Attention}}\\
+\rowcolor{gray!20}
+Foundation models (TabICL) &
+\kw{priors from millions of other tables} are needed to read this
+one. &
+Planning: tabicl $\approx$ binplan, at about 1,200 times the cost.\newline
+Scoring: tabicl $>$ 1nn, at 80--175 times the cost. &
+Priors help scoring but not planning. They matter only where that
+cost is acceptable.\\
+\midrule
+\multicolumn{4}{@{}l}{\textbf{Reward}}\\
 \rowcolor{gray!20}
 Simulated annealing &
 \kw{local minima} trap greedy moves, so some worse moves must be
@@ -200,16 +223,20 @@ sa (one summed goal) $\approx$ nsga3 (goals kept apart). &
 Attributes can be changed one at a time, independently. Goals can be
 summed into one.\\
 \rowcolor{gray!20}
-Counterfactual explainers (DiCE, REVISE) &
-\kw{a sharp boundary is nearby}: the smallest change across it is an
-actionable plan. REVISE adds: \kw{data lies on a curved manifold} that
-must be learned. &
-binplan $>$ dice $>$ random $>$ revise.\newline
-Gain rises until 4--15 items are applied.\newline
-binplan's plans sit about as near to real rows (0.21) as revise's
-(0.19). &
-The smallest change is not the best plan. Realism needs no learned
-manifold: moving a value into a bin real rows occupy gives it.\\
+Reinforcement learning (CFRL) &
+\kw{a policy can be learned} from many trials, each rewarded. &
+Pending (\S\ref{sec:cfrl}). &
+Pending.\\
+\midrule
+\multicolumn{4}{@{}l}{\textbf{Across families}}\\
+\rowcolor{gray!20}
+Active learning (best/rest) &
+\kw{good rows are rare}: which rows get labelled decides what can be
+learned. &
+rnd:binplan2 $\approx$ acq:binplan2.\newline
+rnd:1nn $\approx$ acq:1nn. &
+Good rows are not rare: 45 random labels find them. Choosing what to
+label is not needed.\\
 Fitted models (forests, boosting) &
 \kw{the response surface is complex} enough to need a trained
 model. &
@@ -217,13 +244,6 @@ model. &
 At 45 labels, looking up the nearest label is as good as fitting a
 model, or better.\\
 \rowcolor{gray!20}
-Foundation models (TabICL) &
-\kw{priors from millions of other tables} are needed to read this
-one. &
-Planning: tabicl $\approx$ binplan, at about 1,200 times the cost.\newline
-Scoring: tabicl $>$ 1nn, at 80--175 times the cost. &
-Priors help scoring but not planning. They matter only where that
-cost is acceptable.\\
 Any high-dimensional method &
 \kw{many attributes matter}. &
 Gain levels off after 4--15 items of the list, in tables of
@@ -446,6 +466,21 @@ this rig; each is now checked by code.
 This section describes each treatment of Table~\ref{tab:slots}. All
 planners take a row and a budget $k$ (the most attributes they may
 change) and return a new row; all see y only through the 45 labels.
+
+We sort the planners on two axes (Table~\ref{tab:planners}). The first
+is what drives the plan. \kw{Contrast} planners work from the
+difference between the best labels and the rest. \kw{Attention}
+planners ask a transformer. \kw{Reward} planners optimise a score by
+trial, whether by search (SA, NSGA-III) or by learning a policy (CFRL).
+The second axis is where the plan lands. A \kw{destination} planner
+moves a row into a region where good rows sit (a bin, a range, a leaf,
+a centroid). A \kw{boundary} planner moves it just across a learned
+edge between good and bad, by the smallest change that will do; this
+is what counterfactual explainers do. A \kw{best-guess} planner moves
+it wherever a guessed score is highest. The axes are separate: DiCE
+and REVISE are built on the same best/rest contrast as binplan, but
+land at a boundary, not a destination. A few \kw{baselines} fit
+neither axis.
 
 \subsection{Acquire: random and best/rest}
 Both draw a pool of 256 rows from \texttt{train} (never from
@@ -819,7 +854,8 @@ so its gains are smaller than those of Fig.~\ref{fig:knee}.
 \centering
 \includegraphics[width=.8\textwidth]{slope_planners.png}
 \caption{Study 2. Fifteen planner variants on 60 data sets. \textbf{Left:}
-each planner's family (Table~\ref{tab:planners}). \textbf{Middle:} mean
+what drives each planner and where its plans land
+(Table~\ref{tab:planners}). \textbf{Middle:} mean
 \kw{win gain} per planner, with whiskers of $\pm$ one standard error
 ($\mathit{sd}/\sqrt{n}$, $n=60$ data sets). Colours and the dotted
 bands show \kw{rank} (rank=1 is best; green best, red worst).
@@ -830,51 +866,54 @@ All terms are defined in \S\ref{sec:terms}.}
 \end{figure*}
 
 \begin{table*}[!t]
-\caption{The planners of Fig.~\ref{fig:planners}, grouped by family;
-within a family, the main method first. All plan from the same 45
-labels. \textbf{Family}: \emph{contrast}: picks changes from the
-difference between better and worse rows; \emph{counterfactual}: seeks
-the smallest change that flips a classifier (here, one trained on that
-same contrast); \emph{attention}: a transformer; \emph{metaheuristic}:
-search against a guess; \emph{custom}: none of these. \textbf{Built}:
-what is made from the labels. \textbf{Rest}: does it use the labels
-that are not best? \textbf{Search}: does it try many candidate rows?
-\textbf{Advice}: one list for the whole data set, or a separate answer
-for each row. \textbf{Gain}: mean win gain (Fig.~\ref{fig:planners}).
-\textbf{Changes}: mean attributes changed per row.}
+\caption{The planners of Fig.~\ref{fig:planners}, grouped on two axes
+(\S\ref{sec:algs}); within a group, the main method first. All plan
+from the same 45 labels. \textbf{Drives}: what decides the plan
+(\emph{contrast}: best versus rest; \emph{attention}: a transformer;
+\emph{reward}: optimising a score by trial; \emph{baseline}: none of
+these). \textbf{Lands}: where the row ends up (\emph{destination}:
+inside a region good rows occupy; \emph{boundary}: just across a
+learned edge; \emph{best guess}: where a guessed score is highest).
+\textbf{Built}: what is made from the labels. \textbf{Rest}: does it
+use the labels that are not best? \textbf{Search}: does it try many
+candidate rows? \textbf{Advice}: one list for the whole data set, or a
+separate answer for each row. \textbf{Gain}: mean win gain
+(Fig.~\ref{fig:planners}). \textbf{Changes}: mean attributes changed
+per row.}
 \label{tab:planners}
 \centering\scriptsize
-\setlength\tabcolsep{4pt}
-\begin{tabular}{L{.08\textwidth}L{.085\textwidth}L{.325\textwidth}L{.125\textwidth}L{.03\textwidth}L{.04\textwidth}L{.07\textwidth}L{.03\textwidth}L{.045\textwidth}}
-\textbf{Planner} & \textbf{Family} & \textbf{What it does} & \textbf{Built} &
+\setlength\tabcolsep{3.5pt}
+\begin{tabular}{L{.075\textwidth}L{.055\textwidth}L{.065\textwidth}L{.255\textwidth}L{.115\textwidth}L{.03\textwidth}L{.045\textwidth}L{.065\textwidth}L{.03\textwidth}L{.05\textwidth}}
+\textbf{Planner} & \textbf{Drives} & \textbf{Lands} & \textbf{What it does} & \textbf{Built} &
 \textbf{Rest} & \textbf{Search} & \textbf{Advice} & \textbf{Gain} & \textbf{Changes}\\
 \midrule
-rnd:binplan2 & contrast & Binplan, with the 45 labels chosen at random (this paper's main method). & scored bins & yes & no & per data set & 0.47 & 3.6\\
+rnd:binplan2 & contrast & destination & Binplan, with the 45 labels chosen at random (this paper's main method). & scored bins & yes & no & per data set & 0.47 & 3.6\\
 \rowcolor{gray!20}
-acq:binplan2 & contrast & Binplan, with the 45 labels chosen by best/rest active learning. & scored bins & yes & no & per data set & 0.48 & 3.7\\
-rnd:binplan1 & contrast & Binplan without the rest rows: bins scored by the best rows, each weighted by how far it beats the mean of rest (\S\ref{sec:contrast}). & scored bins & mean only & no & per data set & 0.38 & 2.4\\
+acq:binplan2 & contrast & destination & Binplan, with the 45 labels chosen by best/rest active learning. & scored bins & yes & no & per data set & 0.48 & 3.7\\
+rnd:binplan1 & contrast & destination & Binplan without the rest rows: bins scored by the best rows, each weighted by how far it beats the mean of rest (\S\ref{sec:contrast}). & scored bins & mean only & no & per data set & 0.38 & 2.4\\
 \rowcolor{gray!20}
-hybrid & contrast & Makes XTREE's changes first, then fills up to $k$ from the mean row of the best labels. & tree + best centroid & yes & no & per row & 0.50 & 5.1\\
-xtree & contrast & Grows a regression tree on the labels; moves a row from its own leaf to the nearest better leaf. & regression tree & yes & no & per row & 0.29 & 1.0\\
+hybrid & contrast & destination & Makes XTREE's changes first, then fills up to $k$ from the mean row of the best labels. & tree + best centroid & yes & no & per row & 0.50 & 5.1\\
+xtree & contrast & destination & Grows a regression tree on the labels; moves a row from its own leaf to the nearest better leaf's centroid. & regression tree & yes & no & per row & 0.29 & 1.0\\
 \midrule
 \rowcolor{gray!20}
-dice & contrast, counterfactual & Finds a small change that flips a random-forest ``best or rest'' classifier. & forest classifier & yes & yes & per row & 0.24 & 2.3\\
-dice@k & contrast, counterfactual & dice, keeping only its $k$ largest changes. & as dice & yes & yes & per row & 0.23 & 2.0\\
+dice & contrast & boundary & Finds a small change that flips a random-forest ``best or rest'' classifier. & forest classifier & yes & yes & per row & 0.24 & 2.3\\
+dice@k & contrast & boundary & dice, keeping only its $k$ largest changes. & as dice & yes & yes & per row & 0.23 & 2.0\\
 \rowcolor{gray!20}
-revise & contrast, counterfactual & Searches an autoencoder's latent space for a change that flips a neural ``best or rest'' classifier. & neural classifier + autoencoder & yes & yes & per row & 0.08 & 4.8\\
-revise@k & contrast, counterfactual & revise, keeping only its $k$ largest changes. & as revise & yes & yes & per row & 0.08 & 3.0\\
+revise & contrast & boundary & Searches an autoencoder's latent space for a change that flips a neural ``best or rest'' classifier. & neural classifier + autoencoder & yes & yes & per row & 0.08 & 4.8\\
+revise@k & contrast & boundary & revise, keeping only its $k$ largest changes. & as revise & yes & yes & per row & 0.08 & 3.0\\
 \midrule
 \rowcolor{gray!20}
-tabicl & attention & Proposes rows that copy $k$ values from a good label; the TabICL foundation model picks the one it predicts is best. & foundation model & yes & picks & per row & 0.50 & 5.0\\
+tabicl & attention & best guess & Proposes rows that copy $k$ values from a good label; the TabICL foundation model picks the one it predicts is best. & foundation model & yes & picks & per row & 0.50 & 5.0\\
 \midrule
-sa & metaheuristic & Simulated annealing, 1,000 steps; a candidate is scored by the d2h of its nearest label. & nearest-label guess & yes & yes & per row & 0.35 & 3.5\\
+sa & reward & best guess & Simulated annealing, 1,000 steps; a candidate is scored by the d2h of its nearest label. & nearest-label guess & yes & yes & per row & 0.35 & 3.5\\
 \rowcolor{gray!20}
-nsga3 & metaheuristic & A genetic algorithm (NSGA-III) that searches for trade-offs between goals, scored the same way. & nearest-label guess & yes & yes & per row & 0.31 & 4.9\\
+nsga3 & reward & best guess & A genetic algorithm (NSGA-III) that searches for trade-offs between goals, scored the same way. & nearest-label guess & yes & yes & per row & 0.31 & 4.9\\
 \midrule
-alves & custom & Moves the $k$ attributes furthest outside the range of the best six labels to that range's nearest edge. & ranges of best & no & no & per row & 0.45 & 3.2\\
+alves & baseline & destination & Moves the $k$ attributes furthest outside the range of the best six labels to that range's nearest edge. & ranges of best & no & no & per row & 0.45 & 3.2\\
 \rowcolor{gray!20}
-rnd:binplan0 & custom & Binplan with no contrast: bins scored by how many best rows they hold. & scored bins & no & no & per data set & 0.36 & 2.4\\
-random & custom & Sets $k$ random attributes to values taken from random labels. & nothing & no & no & per row & 0.13 & 3.4\\
+rnd:binplan0 & baseline & destination & Binplan with no contrast: bins scored by how many best rows they hold. & scored bins & no & no & per data set & 0.36 & 2.4\\
+\midrule
+random & baseline & --- & Sets $k$ random attributes to values taken from random labels. & nothing & no & no & per row & 0.13 & 3.4\\
 \end{tabular}
 \end{table*}
 

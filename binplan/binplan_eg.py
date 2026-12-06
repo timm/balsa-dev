@@ -15,18 +15,17 @@ from random import choice, random, sample, seed
 from slope import *
 from binplan import *
 
-# xtree: XTREE-lite, with the sub and cuts it adds to Num and Sym (@of)
+# xtree: XTREE-lite, with the sub and cuts it adds to Num and Sym
+# (named sub4Num etc.; methods() attaches them)
 # column extras ---------------------------------------------------------
-@of("i minus o (o's values were in i)")
-def sub(i:Num, o):
+def sub4Num(i, o):                     # i minus o (o's values were in i)
   u = Num(i.txt, i.at); u.n, u.lo, u.hi = i.n - o.n, i.lo, i.hi
   if u.n > 0:
     u.mu = (i.n * i.mu - o.n * o.mu) / u.n
     u.m2 = max(0, i.m2 - o.m2 - o.n * u.n / i.n * (o.mu - u.mu) ** 2)
   return u
 
-@of("(score, col, v) per split: x <= v goes left")
-def cuts(i:Num, rows, y):
+def cuts4Num(i, rows, y):              # (score, col, v); x <= v goes left
   ys, left = Num(), Num()
   xy = sorted((r[i.at], ys.add(y(r))) for r in rows if r[i.at] != "?")
   for j, (x, v) in enumerate(xy[:-1]):
@@ -35,8 +34,7 @@ def cuts(i:Num, rows, y):
       right = ys.sub(left)
       yield left.n * left.sd() + right.n * right.sd(), i, x
 
-@of("(score, col, v) per split: x == v goes left")
-def cuts(i:Sym, rows, y):
+def cuts4Sym(i, rows, y):              # (score, col, v); x == v goes left
   ys, has = Num(), {}
   for r in rows:
     if (v := r[i.at]) != "?":
@@ -46,6 +44,8 @@ def cuts(i:Sym, rows, y):
     if min(left.n, ys.n - left.n) >= the.leaf:
       right = ys.sub(left)
       yield left.n * left.sd() + right.n * right.sd(), i, v
+
+methods(globals())                     # sub4Num -> Num.sub, ...
 
 # tree ------------------------------------------------------------------
 def goes(col, v, x):                   # does x go left at cut (col, v)?
@@ -419,6 +419,7 @@ def _cfrl(data, lab):
   from alibi.models.pytorch import HeAE
   from alibi.models.pytorch.cfrl_models import ADULTEncoder, ADULTDecoder
   warnings.filterwarnings("ignore"); torch.manual_seed(the.seed)
+  torch.set_num_threads(1)             # many jobs at once: no oversubscription
   xs = sorted(data.x, key=lambda c: isa(c, Sym))        # nums first
   nnum = sum(isa(c, Num) for c in xs)
   cats = {j: sorted(c.has, key=str) for j, c in enumerate(xs)
