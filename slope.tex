@@ -59,26 +59,35 @@ and step towards it. We call this the \kw{BINGO assumption}:
 and (2)~more elaborate modelling would add little or no value.}
 \end{quote}
 
-To test it, we wrote the simplest planner we could: \kw{rnd:nudge}. Label
-45 rows at random. Find the best few. To improve a row, copy the best
-rows' average into the 4 (or, in wide tables, 8) attributes where the
-row differs most. There is no model, no search and no tuning; the
-planning code is about 20 lines (\S\ref{sec:algs}).
+To test it, we wrote the simplest planner we could, \kw{binplan}, and
+ran it from random labels (\kw{rnd:binplan}).
+Label 45 rows at random and sort them; call the best few \kw{best} and
+the others \kw{rest}. Cut every attribute into a few bins. Then compare
+100 random best/rest pairs: each pair adds its gap in score to the bins
+holding the better row's values, and takes it from the bins holding the
+worse row's. The bins with the highest totals form one ranked list. To
+improve a row, move it into the first 4 (or, in wide tables, 8) bins of
+the list that it is not already in. There is no model, no search and no
+tuning; the code is about 30 lines (\S\ref{sec:algs}).
 
-We compared it with fourteen other planner variants on optimization
+We compared it with eleven other planner variants on optimization
 tasks from the MOOT repository~\cite{moot26} (62 tasks; 60 in the main
 comparison), every planner given 45 labels and scored the same way
 (\S\ref{sec:big}). The BINGO assumption held
 (Fig.~\ref{fig:planners}):
 \begin{itemize}
-\item rnd:nudge ranks first, tied with its variant that chooses labels
-  cleverly, and with a planner guided by TabICL that takes thousands of
+\item rnd:binplan ranks first, tied with its variant that chooses labels
+  cleverly, and with a planner guided by TabICL that takes hundreds of
   times as long.
-\item Simulated annealing and NSGA-III rank second, at thousands of
-  times the cost.
+\item Simulated annealing, NSGA-III and XTREE rank second; the first
+  two take thousands of times as long.
 \item DiCE ranks third and REVISE fifth, below a planner that copies
   values at random.
 \end{itemize}
+The same list serves two readers. For a manager it is population-level
+advice: one short map of what good projects look like
+(Fig.~\ref{fig:map}). For each project it is an individual plan: the
+items of the list that project does not yet meet.
 
 The contributions of this paper are:
 \begin{enumerate}
@@ -89,8 +98,9 @@ The contributions of this paper are:
 \item A \kw{rig} for comparing planners that cannot see the answers:
   four slots, six rules against leaks, and a referee that scores plans
   for rows that do not exist (\S\ref{sec:big}).
-\item \kw{rnd:nudge}, a planner small enough to read in a minute, that no
-  other method here beats.
+\item \kw{rnd:binplan}, a planner small enough to read in a minute, that no
+  other method here beats; its one list is both advice for a whole
+  data set and a plan for each row.
 \item Table~\ref{tab:assume}: for nine families of methods, what each
   assumes about the data, and what we observe.
 \end{enumerate}
@@ -105,7 +115,7 @@ methods may earn their cost.
 \caption{What each method assumes about the data, what we observe, and
 what that says about the assumption for this kind of data. $a > b$:
 $a$ ranks above $b$; $a \approx b$: same rank (\S\ref{sec:terms}).
-Planning results (Nudge, hybrid, xtree, sa, nsga3, dice, revise,
+Planning results (binplan, xtree, sa, nsga3, dice, revise,
 random, tabicl) are from Fig.~\ref{fig:planners}; scoring results (1nn,
 forest, lgbm, tabicl) are from our earlier optimization study, rerun
 without its leak.}
@@ -120,27 +130,26 @@ without its leak.}
 Active learning (best/rest) &
 \kw{good rows are rare}: which rows get labelled decides what can be
 learned. &
-rnd:nudge $\approx$ acq:nudge.\newline
+rnd:binplan $\approx$ acq:binplan.\newline
 rnd:1nn $\approx$ acq:1nn. &
 Good rows are not rare: 45 random labels find them. Choosing what to
 label is not needed.\\
 Decision trees (XTREE) &
 \kw{effects are conditional}: what to change depends on the branch
 (context) a row sits in. &
-Nudge $\approx$ hybrid $>$ xtree.\newline
-XTREE-first $>$ top-k only for $k \le 3$. &
-Context matters for the first few changes only. After that, one target
-suits every row.\\
+binplan $>$ xtree. &
+One list, applied only where a row fails it, beats advice that depends
+on the row's branch.\\
 \rowcolor{gray!20}
 Simulated annealing &
 \kw{local minima} trap greedy moves, so some worse moves must be
 accepted to escape. &
-Nudge $>$ sa. &
+binplan $>$ sa. &
 No local minima worth escaping: one greedy jump is enough.\\
 Genetic algorithms (NSGA-III) &
 \kw{attributes interact} (non-linearity), so good rows must be bred
 by recombination; goals trade off, so a Pareto front must be kept. &
-Nudge $>$ nsga3.\newline
+binplan $>$ nsga3.\newline
 sa (one summed goal) $\approx$ nsga3 (goals kept apart). &
 Attributes can be changed one at a time, independently. Goals can be
 summed into one.\\
@@ -149,11 +158,12 @@ Counterfactual explainers (DiCE, REVISE) &
 \kw{a sharp boundary is nearby}: the smallest change across it is an
 actionable plan. REVISE adds: \kw{data lies on a curved manifold} that
 must be learned. &
-Nudge $>$ dice $>$ random $>$ revise.\newline
-Gain rises until 4--12 attributes change.\newline
-Nudge's plans sit about as near to real rows as revise's. &
+binplan $>$ dice $>$ random $>$ revise.\newline
+Gain rises until 4--15 items are applied.\newline
+binplan's plans sit about as near to real rows (0.21) as revise's
+(0.19). &
 The smallest change is not the best plan. Realism needs no learned
-manifold: copying values from real rows gives it.\\
+manifold: moving a value into a bin real rows occupy gives it.\\
 Fitted models (forests, boosting) &
 \kw{the response surface is complex} enough to need a trained
 model. &
@@ -164,24 +174,24 @@ model, or better.\\
 Foundation models (TabICL) &
 \kw{priors from millions of other tables} are needed to read this
 one. &
-Planning: tabicl $\approx$ Nudge.\newline
+Planning: tabicl $\approx$ binplan, at 409 times the cost.\newline
 Scoring: tabicl $>$ 1nn, at 80--175 times the cost. &
 Priors help scoring but not planning. They matter only where that
 cost is acceptable.\\
 Any high-dimensional method &
 \kw{many attributes matter}. &
-Gain levels off after 4--12 changes, in tables of up to 124
-attributes (Fig.~\ref{fig:knee}). &
+Gain levels off after 4--15 items of the list, in tables of
+up to 124 attributes (Fig.~\ref{fig:knee}). &
 Few attributes matter.\\
 \midrule
 \rowcolor{gray!20}
-Nudge (top-$k$ to the best centroid) &
+binplan (one list of bins, scored by best/rest pairs) &
 the \kw{BINGO assumption}: (1)~simple model construction is enough;
 and (2)~more elaborate modelling would add little or no value. &
-Nudge $\approx$ or $>$ every other planner, at a tiny cost. &
+binplan $\approx$ or $>$ every other planner, at a tiny cost. &
 This assumption holds, and it explains every row above. If rows sit in
-a few groups, any 45 labels reach the good group, one jump gets there,
-and there is no boundary, manifold or surface left to learn.\\
+a few groups, any 45 labels reach the good group, a few bins describe
+it, and there is no boundary, manifold or surface left to learn.\\
 \end{tabular}
 \end{table*}
 \begin{figure}[!t]
@@ -327,15 +337,14 @@ loop that may look at every \kw{y}.
 \slot{Acquire} & \kw{random} rows (prefix \kw{rnd:}); \kw{best/rest}
   (prefix \kw{acq:}): start with a few random labels, then label the
   pool row nearest the best labels and farthest from the rest.\\
-\slot{Model} & \kw{none} (a centroid of the best labels);
+\slot{Model} & \kw{none} (bin scores from best/rest pairs of labels,
+  or the range of the best labels);
   \kw{1nn} over the labels; a \kw{regression tree}; \kw{TabICL}~\cite{qu25};
   a best-vs-rest \kw{classifier} (a random forest for
   DiCE, a small neural net plus autoencoder for REVISE).\\
-\slot{Plan} & \kw{top-k}, called \kw{Nudge} when $k$ follows the 4/8
-  rule (move the $k$ most different attributes to the best centroid); \kw{nbn} (to the nearest best label);
-  \kw{ranges}~\cite{alves10}; \kw{XTREE}~\cite{krishna17};
-  \kw{hybrid} (XTREE first, then top-k); \kw{random};
-  \kw{SA}~\cite{kirk83}; \kw{NSGA-III}~\cite{deb14};
+\slot{Plan} & \kw{binplan} (move a row into the first $k$ bins of one
+  ranked list); \kw{alves}~\cite{alves10}; \kw{XTREE}~\cite{krishna17};
+  \kw{random}; \kw{SA}~\cite{kirk83}; \kw{NSGA-III}~\cite{deb14};
   \kw{DiCE}~\cite{mothilal20}; \kw{REVISE}~\cite{joshi19}.\\
 \slot{Referee} & fixed: true d2h of the row's nearest hold-out
   neighbour.\\
@@ -382,8 +391,9 @@ this rig; each is now checked by code.
 
 %----------------------------------------------------------------------
 \section{Algorithms}\label{sec:algs}
-TBD: one paragraph and a few lines of code per treatment. Two are
-written up so far.
+This section describes each treatment of Table~\ref{tab:slots}. All
+planners take a row and a budget $k$ (the most attributes they may
+change) and return a new row; all see y only through the 45 labels.
 
 \subsection{Acquire: random and best/rest}
 Both draw a pool of 256 rows from \texttt{train} (never from
@@ -394,59 +404,183 @@ its labels into \kw{best} (the $\sqrt{n}$ with least d2h) and
 furthest from the centroid of rest:
 \begin{code}
 \kw{def} bestRest(train, B=45):
+  \cm{# in: train rows. out: B labelled rows}
   pool = sample(train, 256)
   lab  = [pool.pop() \kw{for} _ \kw{in} range(4)]
   \kw{while} len(lab) < B:
-    best, rest = split(lab)  \cm{# best: top \(\sqrt{n}\)}
+    lab  = sorted(lab, key=d2h)
+    n    = int(sqrt(len(lab)))
+    best, rest = lab[:n], lab[n:]
     pool.sort(key=\kw{lambda} x: dist(x,mid(rest))
                            - dist(x,mid(best)))
     lab += [pool.pop()]      \cm{# near best, far rest}
   \kw{return} lab
 \end{code}
 
-\subsection{Plan: top-k and Nudge}
-Take the centroid of the best labels. For a row, find the $k$
-attributes where it differs most from that centroid and copy the
-centroid's values into them; leave everything else alone. No model is
-fitted and nothing is searched:
+\subsection{Plan: binplan}\label{sec:explain}
+\kw{binplan} (planning with bins) builds one ranked list of advice from the 45 labels, and
+uses that list to plan every row. Everything it needs comes from the
+labelled rows: their y values, and their x values to set the bins.
+
+\kw{Bins.} A symbolic attribute's bins are its values. A numeric
+attribute is cut into five bins of equal frequency over the labelled
+rows; each bin is named by the least value it holds.
+
+\kw{Scores.} Sort the labels by d2h; the best $\sqrt{45} \approx 6$
+are \kw{best}, the other 39 \kw{rest}. Draw 100 random pairs $(b, r)$,
+one row from each. For every attribute, add the gap
+$w = \mathit{d2h}(r) - \mathit{d2h}(b) \ge 0$ to the bin holding $b$'s
+value and subtract it from the bin holding $r$'s; at the end, divide
+every bin's total by the sum of the gaps, so scores run from $-1$ to
+$1$. A bin scores high when better rows of a pair sit in it and worse
+ones do not. When both rows of a pair share a bin, the two cancel.
+
+\kw{List.} Keep the bins that score above zero, sort them, best first.
+To plan a row, walk down the list: if the row's value is already in
+the bin, leave it; otherwise set it to the bin's least value, which is
+also the bin's name (for a symbol, the symbol). Stop after $k$ items:
 \begin{code}
-\kw{def} topk(lab):
-  goal = mid(best(lab))
-  \kw{def} plan(row, k):
-    new  = row.copy()
-    cols = sorted(X, key=\kw{lambda} c:
-                  -dist(row[c], goal[c]))
-    \kw{for} c \kw{in} cols[:k]: new[c] = goal[c]
+\kw{def} binplan(lab):
+  \cm{# in: labelled rows. out: plan(row, k)}
+  lab  = sorted(lab, key=d2h)
+  n    = int(sqrt(len(lab)))
+  best, rest = lab[:n], lab[n:]
+  W = \{\}                        \cm{# (attr, bin) \(\to\) score}
+  \kw{for} _ \kw{in} range(100):
+    b, r = any(best), any(rest)
+    w = d2h(r) - d2h(b)
+    \kw{for} c \kw{in} X:
+      W[c, bin(c, b[c])] += w
+      W[c, bin(c, r[c])] -= w
+  rules = sorted(((x,c,v) \kw{for} (c,v),x \kw{in} W.items()
+                  \kw{if} x > 0), reverse=True)
+  \kw{def} plan(row, k):          \cm{# out: new row}
+    new = row.copy()
+    \kw{for} _, c, v \kw{in} rules[:k]:
+      \kw{if} bin(c, new[c]) != v: new[c] = v
     \kw{return} new
   \kw{return} plan
 \end{code}
 \noindent
-\kw{Nudge} is top-k with $k=4$ for tables of at most 11 x columns, else 8.
-\kw{acq:nudge} plans from best/rest labels; \kw{rnd:nudge} from random
-ones.
+We use $k=4$ for tables of at most 11 x columns, else 8 (the \kw{4/8
+rule}, \S\ref{sec:knee}). \kw{rnd:binplan} builds the list from random
+labels; \kw{acq:binplan} from best/rest labels. One list per fold serves
+every test row of that fold: the list is \emph{population-level}
+advice, and the items a given row does not yet meet are that row's
+\emph{individual} plan.
 
-\subsection{Explain: a static list}\label{sec:explain}
-Nudge gives each row its own plan. A manager may want one piece of
-advice for the whole project instead: which attributes to change, to
-what, in what order. \kw{Static} builds that list from Nudge itself.
-Plan every \texttt{train} row with Nudge; rank the attributes by how
-often those plans change them; give each the value of the best labels'
-centroid. To use the list, copy its first $j$ items into a row:
-\begin{code}
-\kw{def} explain(lab, train):
-  goal, plan = mid(best(lab)), topk(lab)
-  n = count(c \kw{for} r \kw{in} train
-               \kw{for} c \kw{in} X \kw{if} plan(r)[c] != r[c])
-  \kw{return} [(c, goal[c]) \kw{for} c \kw{in} sorted(X, key=-n)]
+\subsection{Other symbolic planners}
+\kw{alves}, after Alves et al.~\cite{alves10}, comes from work on
+deriving thresholds for code metrics from benchmark data: a value is
+``good'' if it lies where good systems' values lie. We take the best
+$\sqrt{45} \approx 6$ labels and note, for each attribute, the range
+they span (from least to greatest) or, for a symbol, the values they
+hold. For a row, every attribute outside its range is a candidate
+change, ranked by how far outside it is. The $k$ furthest move to the
+nearest edge of their range; a symbol that no best label holds moves to
+the best labels' most common value. Attributes already inside their
+range are left alone. Like binplan, alves gives one piece of advice per
+attribute for a whole data set, applied only where a row breaks it;
+unlike binplan, it never looks at the \kw{rest}, so it cannot tell a
+range that separates good rows from bad from one that all rows share.
 
-\kw{def} static(row, j):         \cm{# same advice, any row}
-  \kw{for} c, v \kw{in} rules[:j]: row[c] = v
-  \kw{return} row
-\end{code}
-\noindent
-\kw{rnd:static} applies the first $k$ items (the 4/8 rule) to every
-row, using random labels. It reads \texttt{train}'s x values but not
-their y.
+\kw{XTREE}~\cite{krishna17} plans with a decision tree. It grows a
+regression tree on the 45 labels, predicting d2h: each node takes the
+split (on any attribute; at a value for numbers, on equality for
+symbols) that most reduces the spread of d2h, weighted by size, and
+splitting stops when a side would hold fewer than four rows. To plan a
+row, XTREE finds the row's own leaf, then every leaf whose mean d2h is
+better. For each such leaf it walks the path from the root and counts
+the tests the row fails; it picks the better leaf that needs the fewest
+changes (ties broken by mean d2h), and sets each failed attribute to
+that leaf's centroid value, up to $k$ of them. XTREE therefore decides
+its own number of changes, usually about one: only the tests that stand
+between the row and a better branch.
+
+\kw{random} sets $k$ attributes, chosen at random, to the values of
+randomly chosen labels. It uses no scores and no structure, and serves
+as a floor: any planner that cannot beat it has learned nothing.
+
+\subsection{Search: simulated annealing and NSGA-III}
+Both search the space of possible rows, and both need a way to score a
+candidate row that no one has measured. We give them the cheapest such
+\kw{guess} the labels allow: a candidate scores the d2h of its nearest
+label.
+
+\kw{SA}~\cite{kirk83} starts at the row and takes 1,000 steps. Each
+step picks one attribute at random and sets it to the value of a random
+label (or, with probability 0.2, back to the row's own value); a step
+that would leave more than $k$ attributes changed is skipped. A better
+candidate is always accepted; a worse one is accepted with probability
+$e^{-\Delta/T}$, where $\Delta$ is how much worse its guess is and the
+temperature $T$ falls linearly from 0.1 to zero. Accepting some worse
+moves is what lets annealing climb out of local minima. SA returns the
+best candidate it saw, preferring fewer changes when two score the same.
+
+\kw{NSGA-III}~\cite{deb14}, a genetic algorithm, uses the pymoo
+implementation~\cite{blank20}. Unlike every other planner here it does
+not sum the goals into d2h: it keeps one objective per goal column and
+searches for a Pareto front of trade-offs, guided by 52 reference
+directions. It evolves a population of 52 candidate rows for 20
+generations, by crossover and mutation, each candidate scoring the goal
+values of its nearest label. After each generation a repair step keeps
+only each candidate's $k$ largest changes and resets the rest to the
+row's own values. From the final population we return the member
+whose nearest label has the best d2h.
+
+\subsection{Counterfactual explainers: DiCE and REVISE}
+A \kw{counterfactual explanation} answers: what is the smallest change
+to this input that would change the model's verdict? To use such
+methods as planners, we give them a verdict worth changing. We train a
+classifier on the 45 labels: the best $\sqrt{45} \approx 6$ are
+``good'', the rest are not. A counterfactual is then a nearby row the
+classifier calls ``good''.
+
+\kw{DiCE}~\cite{mothilal20} (dice-ml~0.12) uses a random forest as that
+classifier, with symbols one-hot encoded. Its \emph{random} method
+draws candidate rows by changing random attributes to random values
+within the ranges seen in \texttt{train}, and keeps the first that the
+forest calls ``good''; we ask for one counterfactual per row, with
+default settings. If none is found, the row is returned unchanged.
+
+\kw{REVISE}~\cite{joshi19} assumes that real rows lie on a curved
+surface (a \kw{manifold}) within the space, so that plans should stay
+on it. It learns that surface with a variational autoencoder trained on
+the x values of \texttt{train} (layers 64, 32 and an 8-dimensional
+code), and trains a small neural classifier on the labels. To plan a
+row, it encodes the row, then moves its code by gradient descent (Adam,
+1,000 steps) to minimize a loss that rewards the classifier calling the
+decoded row ``good'' and penalizes its distance from the original;
+it returns the best decoded row that the classifier calls ``good''.
+We ported CARLA's implementation~\cite{pawelczyk21} to current PyTorch
+(\S\ref{sec:results}).
+
+DiCE and REVISE may change any number of attributes. Their ``@k''
+variants keep only the $k$ largest changes, for comparison at equal
+effort.
+
+\subsection{A neural scorer: TabICL}
+TabICL~\cite{qu25} is a tabular foundation model: a network pre-trained
+to predict a table's target column from its other columns, for tables
+it has never seen. Our planner uses it to choose between symbolic
+moves. For a row it proposes eight $k$-attribute moves, each copying
+the $k$ attributes where the row differs most from a target: the
+centroid of the best labels, or one of the seven best labels. TabICL,
+given the 45 labels as its examples, predicts each candidate's d2h,
+and the planner keeps the candidate predicted best. TabICL thus does
+not search; it only judges between a few symbolic proposals.
+
+Is TabICL an LLM? Not quite. It works like one, but it is not a
+language model:
+\begin{itemize}
+\item \kw{Like an LLM}, it is a transformer that learns in context. The
+  labelled rows fill its context window, the rows to score are the
+  query, and there is no gradient training at use time.
+\item \kw{Unlike an LLM}, it reads tables, not text. It was pre-trained
+  on millions of synthetic tables, not on language. It is also far
+  smaller than a typical LLM.
+\end{itemize}
+
 
 \section{The Rig}\label{sec:rig}
 TBD: data (62 MOOT~\cite{moot26} sets), 5$\times$2
@@ -456,68 +590,70 @@ how a model and a planner are built, statistics, runtimes.
 %----------------------------------------------------------------------
 \section{Results}\label{sec:results}
 
-We ran two studies, in this order. The first asks how many attributes a
-plan should change; its answer fixes $k$ (Fig.~\ref{fig:knee},
-\S\ref{sec:knee}). The second uses that $k$ to compare sixteen planner
-variants (Fig.~\ref{fig:planners}, \S\ref{sec:terms} onwards). The third
-asks whether Nudge's plans can be summarised as one static list of
-advice (Fig.~\ref{fig:static}, \S\ref{sec:static}).
+We ran three studies, in this order. The first asks how many items of
+binplan's list a plan should apply; its answer fixes $k$
+(Fig.~\ref{fig:knee}, \S\ref{sec:knee}). The second uses that $k$ to
+compare twelve planner variants (Fig.~\ref{fig:planners},
+\S\ref{sec:terms} onwards), and shows the gain data set by data set
+(Fig.~\ref{fig:ba}). The third reads the list as advice for people:
+what it says, how much each item adds, and how stable it is
+(Figs.~\ref{fig:map}--\ref{fig:stab}, \S\ref{sec:static}).
 
-\subsection{Study 1: how many attributes to change}\label{sec:knee}
+\subsection{Study 1: how many items to apply}\label{sec:knee}
 
 \begin{figure}[!t]
 \centering
 \includegraphics[width=\columnwidth]{slope_knee.png}
-\caption{Study 1. Win gain of top-$k$ as $k$ grows from 0 to 40, for
-tables grouped by their number of x columns. Solid lines: mean over the
-data sets in a group. Dashed lines: standard error of that mean. Big
-dots: each line's \kw{elbow}.}
+\caption{Study 1. Win gain as the first $j$ items of binplan's list are
+applied, $j$ from 0 to 40, for tables grouped by their number of x
+columns. Solid lines: mean over the data sets in a group. Dashed lines:
+standard error of that mean. Big dots: each line's \kw{elbow}.}
 \label{fig:knee}
 \end{figure}
 
-Top-$k$ (\S\ref{sec:algs}) has one setting: $k$, the number of
-attributes it moves to the best centroid. To choose it, we ran top-$k$
-with $k = 0, 1, \ldots, 10, 12, 15, 20, 25, 30, 40$ on all 62 data sets.
-For each data set we made 10 folds (5$\times$2 cross-validation). In
-each fold, best/rest bought 45 labels from \texttt{train}; top-$k$ then
-planned for 50 rows drawn from the \kw{worse half} of \texttt{test}
-(rows whose true d2h is worse than the hold-out's median; only the
-evaluator sees this); and the referee (\S\ref{sec:big}) scored each row
-before and after.
+Binplan (\S\ref{sec:algs}) has one setting: $k$, how many of its
+items a plan applies. To choose it, we built the list from 45 random
+labels in each of the 10 folds (5$\times$2 cross-validation) of all 62
+data sets, keeping every bin that scores above zero, and applied its
+first $j$ items for $j = 0, 1, \ldots, 10, 12, 15, 20, 25, 30, 40$ to 50
+rows drawn from the \kw{worse half} of \texttt{test} (rows whose true
+d2h is worse than the hold-out's median; only the evaluator sees this).
+The referee (\S\ref{sec:big}) scored each row before and after.
 
-Fig.~\ref{fig:knee} plots the mean \kw{win gain} against $k$: 0 means
+Fig.~\ref{fig:knee} plots the mean \kw{win gain} against $j$: 0 means
 the plans changed nothing; 1 means they moved an average row to the
 best row. Rows from the worse half have far to go, so a gain can pass 1
 (a row that starts below average can gain more than the distance from
 average to best). There is one line per group of tables, grouped by
-number of x columns, and one for all 62. At $k=0$ every line is exactly
-zero, as the referee guarantees.
+number of x columns, and one for all 62. At $j=0$ every line is exactly
+zero, as the referee guarantees. A line goes flat once its lists run
+out of bins that score above zero.
 
 The \kw{elbow} of a line is the point furthest above the straight line
-from its start ($k=0$) to its plateau: past it, more changes add
-little. The elbows sit at $k=4$ for tables with fewer than 6 x columns,
-$k=6$ for 6 to 11 columns, $k=9$ for 12 to 24, and $k=12$ for more than
-24; for all 62 sets together, $k=7$.
+from its start ($j=0$) to its plateau: past it, more items add little.
+The elbows sit at $j=4$ for tables with fewer than 6 x columns, $j=5$
+for 6 to 11 columns, $j=7$ for 12 to 24, and $j=15$ for more than 24;
+for all 62 sets together, $j=6$.
 
-Two things follow. First, a few changes capture most of the gain, even
+Two things follow. First, a few items capture most of the gain, even
 in tables with dozens of attributes. Second, we can fix $k$ with a
-simple rule, the \kw{4/8 rule}: $k=4$ for tables of at most 11 x columns, else
-$k=8$. It is a rounding of these elbows, and a little low for the nine
-widest tables, where the elbow is at 12 and gain still creeps up to
-$k=20$. Study~2 uses it throughout, in \kw{Nudge}. It plans for 100 random
-\texttt{test} rows per fold, not the worse half, so its gains are
-smaller than those of Fig.~\ref{fig:knee}.
+simple rule, the \kw{4/8 rule}: $k=4$ for tables of at most 11 x
+columns, else $k=8$. It is a rounding of these elbows, and low for the
+nine widest tables, where the elbow is at 15: at $j=8$ they reach 0.25,
+against 0.53 at their plateau. Study~2 uses the rule throughout. It
+plans for 100 random \texttt{test} rows per fold, not the worse half,
+so its gains are smaller than those of Fig.~\ref{fig:knee}.
 
 \begin{figure*}[!t]
 \centering
 \includegraphics[width=\textwidth]{slope_planners.png}
-\caption{Study 2. Sixteen planner variants on 60 data sets. \textbf{Left:} mean
+\caption{Study 2. Twelve planner variants on 60 data sets. \textbf{Left:} mean
 \kw{win gain} per planner, with whiskers of $\pm$ one standard error
 ($\mathit{sd}/\sqrt{n}$, $n=60$ data sets). Colours and the dotted
 bands show \kw{rank} (rank=1 is best; green best, red worst).
 \textbf{Right:} \kw{secs per data set}, log scale; the bracket
-$[{=}N]$ says that planner took $N$ times as long as rnd:nudge, the
-cheapest; $N$k means thousands. All terms are defined in \S\ref{sec:terms}.}
+$[{=}N]$ says that planner took $N$ times as long as rnd:binplan;
+$N$k means thousands. All terms are defined in \S\ref{sec:terms}.}
 \label{fig:planners}
 \end{figure*}
 
@@ -527,25 +663,24 @@ cheapest; $N$k means thousands. All terms are defined in \S\ref{sec:terms}.}
   (Scrum1k, with 124 x columns, and a house-price table with 77) are
   dropped because the CPython run (TabICL, DiCE and REVISE together)
   did not finish them within its 30-minute cap per data set; to keep
-  every planner on the same sets, all results use the remaining 60.
+  every planner on the same sets, Fig.~\ref{fig:planners} uses the
+  remaining 60.
 \item \textbf{Folds.} 5$\times$2 cross-validation~\cite{dietterich98}: five
   times, shuffle the rows and cut them in half; each half is once
   \texttt{train} and once \texttt{test}. That is 10 folds per set.
 \item \textbf{Labels.} In each fold, \slot{Acquire} buys 45 labels from
   \texttt{train} with the \kw{best/rest} rule of Table~\ref{tab:slots}.
-  Every planner sees the same 45 labels, except \kw{rnd:nudge}.
+  Every planner sees the same 45 labels, except \kw{rnd:binplan}.
 \item \textbf{acq: and rnd:.} The \slot{Acquire} used: \kw{acq:} is
   best/rest, \kw{rnd:} is random. Both use the same fold, test rows and
   referee neighbours, so they differ only in which 45 rows were
-  labelled. rnd:nudge ran in its own PyPy run, and its time includes its
-  random acquisition.
+  labelled. rnd:binplan's time includes its random acquisition.
 \item \textbf{Rows planned.} In each fold, 100 \texttt{test} rows are picked at
   random and every planner plans each of them: 1,000 plans per planner
   per data set.
 \item \textbf{$k$.} The most attributes a plan may change. We use the
   \kw{4/8 rule}: $k=4$ if the table has at most 11 x columns, else
-  $k=8$ (chosen from the sweep of Fig.~\ref{fig:knee}, the elbows of
-  which sit at $k=4$ to $12$).
+  $k=8$ (chosen from the sweep of Fig.~\ref{fig:knee}).
 \item \textbf{Win gain.} Referee score before minus after, in win units
   (\S\ref{sec:big}): 0 means no change; 1 means the plan moved an
   average row to the best row. A data set's value is the mean over its
@@ -558,62 +693,59 @@ cheapest; $N$k means thousands. All terms are defined in \S\ref{sec:terms}.}
   values.
 \item \textbf{Secs per data set.} Wall-clock seconds spent \emph{inside} the
   planner, summed over the 10 folds: building it (fitting any model,
-  growing any tree) plus making its 1,000 plans. It excludes
-  \slot{Acquire} and the \slot{Referee}, which are the same for all.
-  Since there are 1,000 plans, seconds per data set also equals
-  milliseconds per plan.
+  growing any tree, scoring any bins) plus making its 1,000 plans. It
+  excludes \slot{Acquire} (except for rnd:binplan, above) and the
+  \slot{Referee}, which are the same for all. Since there are 1,000
+  plans, seconds per data set also equals milliseconds per plan.
 \item \textbf{Interpreter.} Each planner runs as it would be shipped. The
-  pure-Python planners (all of slope's, plus SA) run under PyPy. Those
-  that need numpy, torch or scikit-learn (TabICL, DiCE, REVISE,
-  NSGA-III) run under CPython~3.13. ``acq:nudge (CPython)'' is
-  acq:nudge timed again inside the CPython run.
-\item \textbf{$[{=}N]$.} Seconds divided by the seconds of rnd:nudge,
-  the cheapest planner ($N$k means thousands). Caveat: rnd:nudge ran
-  alone, while the other runs did four data sets at a time on a 10-core
-  laptop and so ran slower. The same Nudge code took 0.004\,s per set
-  alone and 0.03--0.05\,s under load, so ratios for the other planners
-  are up to about ten times too high; their order of magnitude stands.
+  pure-Python planners (binplan, alves, XTREE, random, SA) run under
+  PyPy. Those that need numpy, torch or scikit-learn (TabICL, DiCE,
+  REVISE, NSGA-III) run under CPython~3.13.
+\item \textbf{$[{=}N]$.} Seconds divided by the seconds of rnd:binplan
+  ($N$k means thousands). Caveat: the runs did several data sets at a
+  time on a 10-core laptop (rnd:binplan eight at a time, the others
+  four), so all times carry some load; ratios are good to their order
+  of magnitude.
 \item \textbf{@k.} DiCE and REVISE are free to change any number of
   attributes. ``dice@k'' and ``revise@k'' keep only the $k$ largest of
   those changes, for comparison at equal effort; they reuse the same
   counterfactuals, so their time is that of their parent.
-\item \textbf{hybrid.} XTREE's changes first, then top-k fills any remaining
-  budget up to $k$.
-\item \textbf{rnd:static.} One list of advice for every row
-  (\S\ref{sec:explain}), built from random labels; ran in the same PyPy
-  run as rnd:nudge.
 \end{itemize}
 
 \subsection{Study 2: what Fig.~\ref{fig:planners} says}
 
-\textbf{Cheap is enough.} Rank~1 holds eight rows with mean gains
-0.39--0.50: hybrid, TabICL, acq:nudge (under both interpreters), rnd:nudge,
-nbn, ranges and rnd:static. The cheapest of them, rnd:nudge, takes 0.004 seconds per
-data set (0.004\,ms per plan). TabICL ties it at thousands of times the
-cost (44~s per set). Moving a bad row's $k$ most different attributes to the
-centroid of the best labels is as good as anything we tried.
+\textbf{Cheap is enough.} Rank~1 holds four rows with mean gains
+0.45--0.50: TabICL, rnd:binplan, acq:binplan and alves. rnd:binplan takes
+0.11 seconds per data set (0.11\,ms per plan). TabICL gains a little
+more (0.50 against 0.48, ahead on 37 of 60 sets), too little for our
+test to call it a different rank, at 409 times the cost (44~s per
+set). One list of bins, scored by comparing pairs of labels, is as good
+as anything we tried.
 
-\textbf{Clever acquisition does not help.} Nudge planning from 45
-\emph{random} labels gains 0.48, against 0.50 from best/rest labels.
-The two share rank~1: best/rest is ahead on 37 of 60 sets, behind on 22,
-and the difference is too small for our test to call it real. The same
+\textbf{Clever acquisition does not help.} Binplan's list built from 45
+\emph{random} labels gains 0.48, against 0.47 from best/rest labels
+(best/rest is ahead on 30 of 60 sets, behind on 30). The same
 holds for scoring with 1nn in our earlier study, once a leak there is
 fixed: 84.2 with random labels, 84.3 with best/rest. Here, choosing
-which rows to label buys almost nothing.
+which rows to label buys nothing.
+
+\textbf{Fewer changes.} With $k$ of 4 or 8, rnd:binplan changes 3.7
+attributes per row on average, against 5.0 for TabICL and 4.9 for
+NSGA-III. A row already inside a bin of the list keeps its value, so
+each row receives only the part of the list it does not yet meet.
 
 \textbf{Searching a guess loses.} SA and NSGA-III rank~2 (gains 0.35 and
-0.31), at 112 and 152 seconds per set, against rnd:nudge's 0.004. Both search hard against a
-guess built from the 45 labels (the y of the nearest label). Such a
-guess is only right near the labels; search drives plans away from
-them, into regions the guess knows nothing about, and the measured gain
-falls. Their plans also land further from any real row than Nudge's
-(mean distance 0.218 for SA and 0.263 for NSGA-III, against 0.205).
+0.31), at 112 and 152 seconds per set, against rnd:binplan's 0.11. Both
+search hard against a guess built from the 45 labels (the y of the
+nearest label). Such a guess is only right near the labels; search
+drives plans away from them, into regions the guess knows nothing
+about, and the measured gain falls. Their plans also land further from
+any real row than binplan's (mean distance 0.218 for SA and 0.263
+for NSGA-III, against 0.210).
 
-\textbf{XTREE alone does little, but well.} XTREE ranks~2 (0.29), but it
-changes about one attribute per plan where Nudge changes five. At equal
-effort it is the better chooser: in a separate run, XTREE-first beat
-top-k by 0.13 win at $k=1$, 0.07 at $k=2$ and 0.03 at $k=3$. That is why
-the hybrid, XTREE first, ties for the top.
+\textbf{XTREE alone does little.} XTREE ranks~2 (0.29). It changes only
+the attributes whose tests a row fails on the path to a better leaf,
+about one per plan, and is below rnd:binplan on 56 of 60 data sets.
 
 \textbf{Counterfactual explainers are the wrong tool here.} DiCE ranks~3
 (0.24) and REVISE ranks~5 (0.08), and capping them at $k$ changes
@@ -623,71 +755,167 @@ With 45 labels that classifier is weak; REVISE often finds no flip at
 all and returns the row unchanged, and DiCE's flips need not improve
 the true goals. They are also the slowest: DiCE takes 281 seconds per set.
 
-\textbf{One list for all rows loses some gain.} rnd:static applies the
-same $k$ items to every row and gains 0.39, against 0.47 for rnd:nudge,
-which plans each row separately. It is below Nudge on 51 of 60 data
-sets, though our ranking still places it in rank~1. Per-row advice is
-worth about a fifth of the gain; \S\ref{sec:static} asks what the
-static list keeps.
-
 \textbf{Random is a floor, not zero.} Setting $k$ random attributes to
 the values of random labels gains 0.13: the labels lean towards good
 rows, so even blind copying helps a little. Every other planner beats
 it.
 
-\textbf{Why simple wins.} If rows were spread evenly over the space, a
-few dozen labels could not locate a good region, and a centroid of
-seven labels would be a poor target. That Nudge matches every elaborate
-planner, while search away from the labels loses, says the data occupies
-few regions: the BINGO effect~\cite{ganguly26}.
-
-\subsection{Study 3: a static list of advice}\label{sec:static}
-
-\begin{figure}[!t]
+\begin{figure*}[!t]
 \centering
-\includegraphics[width=\columnwidth]{slope_static.pdf}
-\caption{Study 3. Win gain from applying the first $j$ items of the
-static list (\S\ref{sec:explain}) to every test row. Solid: mean of the
-62 data sets. Dashed: standard error of that mean
-($\mathit{sd}/\sqrt{n}$, $n=62$).}
-\label{fig:static}
+\includegraphics[width=.85\textwidth]{slope_ba.pdf}
+\caption{Study 2, per data set: mean win of 100 random test rows per
+fold (10 folds), before (grey) and after (blue) the rnd:binplan list is
+applied with the 4/8 rule. Data sets are sorted by gain. All 62 data
+sets.}
+\label{fig:ba}
+\end{figure*}
+
+\textbf{Every data set gains.} Fig.~\ref{fig:ba} shows the same planner
+data set by data set, on all 62. Before planning, test rows sit at the
+average (mean win 0.01); after it, at 0.48. No data set loses; 54 of
+62 gain more than 0.1. The smallest gains (0.01 or less) are on
+\emph{A2C\_Acrobot}, \emph{dress-up}, \emph{redis} and a house-price
+table; the largest (0.9 or more) are on configuration tasks such
+as \emph{HSQLDB}, \emph{SS-M} and \emph{BDBC}, which move from an
+average row to almost the best.
+
+\textbf{Why simple wins.} If rows were spread evenly over the space, a
+few dozen labels could not locate a good region, and a handful of bins
+could not describe it. That one short list of bins matches every
+elaborate planner, while search away from the labels loses, says the
+data occupies few regions: the BINGO effect~\cite{ganguly26}.
+
+\subsection{Study 3: one list, two readers}\label{sec:static}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\columnwidth]{slope_map.pdf}
+\caption{Study 3: binplan's list as a map, for one symbolic, two numeric
+and one mixed data set, from one fold (45 random labels). Rows: the
+attributes the list picks, best first. Columns: that attribute's bins,
+named by their least value (numbers) or by the value (symbols). Bars:
+each bin's score, up (blue) where the better row of a pair sits, down
+(grey) where the worse one does. Bold: the bins the list picks. Right:
+each pick's score, and in how many of the 10 folds the same bin
+(numbers: the same quintile) was picked.}
+\label{fig:map}
 \end{figure}
 
-Can Nudge's per-row plans be summarised as one list of advice for a
-whole data set? We built the static list of \S\ref{sec:explain} in each
-of the 10 folds of all 62 data sets (45 random labels), applied its
-first $j$ items to 100 random test rows, $j = 0, \ldots, 8$, and scored
-each row with the referee.
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\columnwidth]{slope_stab.pdf}
+\caption{Study 3: how stable the list is. For each data set (sorted by
+the solid line), the $k$ bins with the highest mean score over the 10
+folds. Solid: their mean score. Dashed: the standard deviation of their
+scores across the 10 folds, i.e.\ the spread one set of 45 labels would
+see (numeric bins matched by quintile). Where dashed is above solid,
+the list is noise.}
+\label{fig:stab}
+\end{figure}
 
-\textbf{An example.} For \emph{auto93} (cars; goals: low weight, high
-acceleration, high miles per gallon) the list is: Volume $\approx 91$,
-Model year $\approx 77$, Cylinders $= 4$, origin $= 3$ (Japan). In
-plain words: build small, newer, four-cylinder cars, as Japan did. For
-\emph{nasa93dem} (software projects; goals: more code delivered, less
-effort, fewer defects) it starts: data size low, required reliability nominal, process
-maturity high, programmer capability high.
+The list of \S\ref{sec:explain} is built once per fold and applied to
+every test row of that fold. So it can be read two ways: as advice for
+a whole data set, and as a plan for each row.
 
-\textbf{The more advice is followed, the better.} Fig.~\ref{fig:static}
-shows the mean gain rising with every item: 0.07 for one item, 0.29 for
-four, 0.44 for eight. The rise flattens after about six items. It is
-also the norm per data set: gain never falls (by more than 0.02) as
-items are added in 45 of the 62 data sets, and following all eight
-items beats following none in 58.
+\textbf{A map for managers.} Fig.~\ref{fig:map} draws the list for four
+data sets: \emph{nasa93dem} (software projects, all symbolic
+attributes); two numeric ones, \emph{SS-A} (a stream-processing
+configuration task with three settings, \emph{Spout\_wait},
+\emph{Spliters} and \emph{Counters}; goals: throughput up, latency
+down) and \emph{Wine\_quality} (wine chemistry; goals: quality up,
+alcohol down); and \emph{auto93} (cars, numeric and symbolic; goals:
+low weight, high acceleration, high miles per gallon). For
+\emph{auto93} the list reads: engine volume in its lowest fifth (from
+70), cylinders in the lowest bin (3 or 4), origin 3 (Japan), model year
+78 to 81. In plain words: build small, newer, four-cylinder cars, as
+Japan did. Volume and cylinders were picked in all ten folds. For
+\emph{nasa93dem} it reads: required reliability, process maturity and
+platform experience nominal, programmer capability and applications
+experience very high, time constraint nominal, and a small database; storage constraint nominal
+was picked in all ten folds, time constraint in nine. Each bar shows the
+evidence for its bin: whether the better rows of pairs sit there, and
+whether the worse ones do.
 
-\textbf{The advice is mostly stable.} Each fold labels different rows,
-so each builds its own list. For each data set we took the $k$ items
-seen most often in the folds' top-$k$, and counted how often each
-appeared. On average an item of that consensus list appears in 82\% of
-folds (median 85\%; at least 80\% in 37 of the 62 data sets). For
-\emph{auto93} all four items appear in all ten folds; for
-\emph{nasa93dem} the first five do. The order of items shifts more than
-their membership: the top item is the same in at least seven folds in
-only 27 data sets. So the list is best reported as a set of items with
-how often each appeared, not as a strict ranking.
+\textbf{There is enough to pick from.} In the median fold, 14 bins score
+above zero; in only 14 of the 620 folds (10 folds of 62 data sets) do
+fewer bins than $k$ score above zero, and only one data set
+(\emph{socks}) has a median below its $k$. So the list almost always
+has the $k$ items the 4/8 rule asks for.
 
-\textbf{What this means.} A static list keeps about four fifths of
-Nudge's gain (\S\ref{sec:terms}), needs no model at use time, and reads
-as plain advice whose benefit grows the more of it is followed.
+\textbf{The more advice is followed, the better.} Applying the items of
+each fold's list one at a time to every test row of all 62 data sets,
+mean gain rises with every item: for tables with $k=4$, 0.25 after one
+item and 0.42 after four; for $k=8$, 0.18 after one, 0.39 after four
+and 0.49 after eight. Each item adds less than the one before.
+
+\textbf{The advice is stable where it matters.} Each fold labels
+different rows, so each builds its own list. Fig.~\ref{fig:stab}
+compares them: for each data set, the $k$ bins with the highest mean
+score over the folds, and how much those scores vary. The median data
+set's top bins score 0.33 with a fold-to-fold standard deviation of
+0.18; in 9 of 62 data sets the deviation exceeds the mean, and the
+list there should not be trusted. For \emph{auto93}, the top two bins
+score 0.83 and 0.74 with deviations of only 0.11 and 0.12; for
+\emph{Wine\_quality}, the top bins score 0.14--0.20 with deviations of
+0.20--0.31, which is noise. So a list should be reported with its
+scores and their spread across folds, as Fig.~\ref{fig:map} does.
+
+\textbf{What this means.} One list, built from 45 labels, gives both
+kinds of advice. For a manager it is population-level advice: a short
+map of where good projects sit. For each project it is an individual
+plan: the items it does not yet meet. Fig.~\ref{fig:planners} shows
+that this costs nothing: applied this way, the one list does as well as
+the best planner we tried, and changes fewer attributes.
+
+Medicine offers a parallel. Treatments are traditionally chosen from
+population averages, yet patients differ in how they respond; precision
+medicine~\cite{collins15} and the study of heterogeneous treatment
+effects~\cite{kent18} aim to tailor treatment to the individual (for
+example, matching cancer therapies to a tumour's own markers). Our
+results suggest that, for this kind of data, much of that tailoring
+comes free from a good guideline applied only where a case violates it:
+one list, each row taking only the part it lacks.
+
+\subsection{Binplan versus alves}\label{sec:alves}
+
+Binplan and alves (\S\ref{sec:algs}) share rank~1 in
+Fig.~\ref{fig:planners} (0.48 and 0.45; binplan is ahead on 35 of 60
+data sets, too few for our test to separate them). So we do not claim
+that binplan gains more. The case for binplan is about the shape of its
+advice, not its size.
+
+\textbf{Both build one model per data set.} Alves notes, for each
+attribute, the range that the best six labels span; binplan scores bins
+by comparing best and rest labels. Each is built once per fold, from
+the 45 labels, and used for every test row.
+
+\textbf{They differ in where priorities come from.} Alves ranks
+attributes \emph{per row}: the $k$ attributes that this row is furthest
+outside of. Binplan ranks them \emph{once, for the data set}: one
+ordered list, each row skipping the items it already meets. So binplan's
+advice can be stated without looking at any particular row (``change
+these, in this order''), and alves's cannot. A manager who can afford
+only a few changes gets, from binplan, the few that matter most across
+the whole data set.
+
+\textbf{Alves asks for fewer changes, for a reason.} Alves changes 3.2
+attributes per row, binplan 3.7. The range of six best labels is often
+wide, so many rows already sit inside it and alves leaves them alone.
+The price is precision: ``anywhere between the least and greatest of
+six good rows'' is looser advice than one bin of five, and one unusual
+row among the six can stretch a range a long way.
+
+\textbf{Alves never looks at the rest.} A range held by good rows may
+also be held by most bad ones; alves cannot tell. Binplan's scores come
+from best/rest pairs, so a bin shared by both cancels to zero and
+never enters the list. Alves could be extended the same way, by
+subtracting the rest's ranges from the best's to leave only the values
+that separate them. That extension would move it towards binplan's
+contrast of best and rest, with ranges in place of scored bins.
+
+In short: on gain they tie; binplan is preferred because it yields one
+scored, ordered policy per data set, which serves the manager and each
+row alike.
 
 \subsection{Threats to validity}
 Two data sets are missing (above). REVISE is our port of CARLA's
@@ -701,6 +929,67 @@ default settings. Other settings could change those methods' gains,
 but not by enough to close a gap of 0.25--0.4 win.
 
 %----------------------------------------------------------------------
+\section{Neurosymbolic Methods}\label{sec:neuro}
+
+Kautz~\cite{kautz22} tells us to combine methods: neither neural
+learning nor symbolic reasoning, alone, will reach the next level of
+AI, but systems that join the two might. This paper explores the
+following combinations:
+\begin{itemize}
+\item \kw{Symbolic plans, neural scores.} The TabICL planner proposes
+  moves symbolically (copy $k$ attributes from a good row) and lets a
+  tabular foundation model~\cite{qu25} pick the best of them. TabICL is
+  a transformer that learns in context, as an LLM does: the labelled
+  rows fill its context window, and the rows to score are the query.
+  Unlike an LLM, it reads tables, not text, and was pre-trained on
+  synthetic tables.
+\item \kw{Symbolic search over a learned model.} DiCE~\cite{mothilal20}
+  searches for counterfactuals of a random forest.
+\item \kw{Neural search over neural models.} REVISE~\cite{joshi19}
+  walks the latent space of an autoencoder towards the boundary of a
+  neural classifier.
+\item \kw{Symbolic search over an instance-based guess.} SA and NSGA-III
+  search, guided by the nearest labelled row.
+\item \kw{Purely symbolic.} Binplan (\S\ref{sec:algs}) fits no
+  model at all.
+\end{itemize}
+
+One reason not to take the neural route is cost. As shown here, the
+top-ranked answers to ``what if'' queries (what should this project
+change, and to what?) can be computed with very fast symbolic methods:
+binplan plans a row in a fraction of a millisecond, with no model
+and no training, while the best neural combination (TabICL) only ties
+it, at hundreds of times the cost (Fig.~\ref{fig:planners}). We
+attribute this to the BINGO effect (\S\ref{sec:bingo}). When the data
+lives in a few small regions, a few labels find the good region, a few
+bins describe it, and one symbolic step reaches it; there is little left for a large model to learn. BINGO is
+the loophole that lets us automate many such activities without
+incurring the ``large-model tax'': the compute, energy, latency and
+money that large neural models (LLMs, and in-context learners such as
+TabICL) charge for every query.
+
+%----------------------------------------------------------------------
+\section{Open Issues}\label{sec:open}
+
+\textbf{Stability across data sets.} Within one data set, binplan's list
+is mostly stable: in 53 of 62 data sets, the top bins' scores vary
+across folds by less than their mean (Fig.~\ref{fig:stab}). So for any
+particular set of project data, 45 labels are enough to build a model
+(here, one list of advice) that can be reported and acted on.
+
+Across data sets, the story is different. Each list is local: it says
+what good projects look like in \emph{this} data, and the bins it
+picks for one table need not mean anything for another. Projects
+collected by different organizations, with different attributes,
+goals and processes, give different lists. Whether a model built from
+one set of project data can be generalized to all project data, so
+that a new project could be advised before it has labelled anything of
+its own, is open, and important. Answering it would need data sets
+that share attributes and goals, and a test of whether a list built on
+one of them still gains on the others.
+
+%----------------------------------------------------------------------
+\clearpage
 \begin{thebibliography}{99}
 
 \bibitem{alves10}
@@ -718,6 +1007,11 @@ N.~Cliff, ``Dominance statistics: Ordinal analyses to answer ordinal
 questions,'' \emph{Psychological Bulletin}, vol.~114, no.~3,
 pp.~494--509, 1993.
 \url{https://doi.org/10.1037/0033-2909.114.3.494}
+
+\bibitem{collins15}
+F.~S. Collins and H.~Varmus, ``A new initiative on precision medicine,''
+\emph{New England Journal of Medicine}, vol.~372, no.~9, pp.~793--795,
+2015. \url{https://doi.org/10.1056/NEJMp1500523}
 
 \bibitem{deb14}
 K.~Deb and H.~Jain, ``An evolutionary many-objective optimization
@@ -748,6 +1042,17 @@ S.~Joshi, O.~Koyejo, W.~Vijitbenjaronk, B.~Kim, and J.~Ghosh,
 ``Towards realistic individual recourse and actionable explanations in
 black-box decision making systems,'' arXiv:1907.09615, 2019.
 \url{https://doi.org/10.48550/arXiv.1907.09615}
+
+\bibitem{kautz22}
+H.~Kautz, ``The third AI summer: AAAI Robert S. Engelmore Memorial
+Lecture,'' \emph{AI Magazine}, vol.~43, no.~1, pp.~105--125, 2022.
+\url{https://doi.org/10.1002/aaai.12036}
+
+\bibitem{kent18}
+D.~M. Kent, E.~Steyerberg, and D.~van~Klaveren, ``Personalized evidence
+based medicine: predictive approaches to heterogeneous treatment
+effects,'' \emph{BMJ}, vol.~363, k4245, 2018.
+\url{https://doi.org/10.1136/bmj.k4245}
 
 \bibitem{kirk83}
 S.~Kirkpatrick, C.~D. Gelatt, and M.~P. Vecchi, ``Optimization by

@@ -1,8 +1,9 @@
 #!/usr/bin/env -S python3 -B
 # vim: set ts=2 sw=2 sts=2 et cc=75:
 """
-slope_eg: experiments and tests for slope.py.
-usage: ./slope_eg.py [--key value ...] [--name ...]
+binplan_eg: experiments, baselines (XTREE, ...) and tests for the
+binplan paper; the rig's shared classes are in slope.py.
+usage: ./binplan_eg.py [--key value ...] [--name ...]
   --name runs test_name(); --key value sets the.key; --all runs all.
 (c) 2026 Tim Menzies <timm@ieee.org>, MIT license
 """
@@ -11,6 +12,92 @@ from time import perf_counter as time
 from math import exp
 from random import choice, random, sample, seed
 from slope import *
+
+# xtree: XTREE-lite, with the sub and cuts it adds to Num and Sym (@of)
+# column extras ---------------------------------------------------------
+@of("i minus o (o's values were in i)")
+def sub(i:Num, o):
+  u = Num(i.txt, i.at); u.n, u.lo, u.hi = i.n - o.n, i.lo, i.hi
+  if u.n > 0:
+    u.mu = (i.n * i.mu - o.n * o.mu) / u.n
+    u.m2 = max(0, i.m2 - o.m2 - o.n * u.n / i.n * (o.mu - u.mu) ** 2)
+  return u
+
+@of("(score, col, v) per split: x <= v goes left")
+def cuts(i:Num, rows, y):
+  ys, left = Num(), Num()
+  xy = sorted((r[i.at], ys.add(y(r))) for r in rows if r[i.at] != "?")
+  for j, (x, v) in enumerate(xy[:-1]):
+    left.add(v)
+    if x != xy[j + 1][0] and min(left.n, ys.n - left.n) >= the.leaf:
+      right = ys.sub(left)
+      yield left.n * left.sd() + right.n * right.sd(), i, x
+
+@of("(score, col, v) per split: x == v goes left")
+def cuts(i:Sym, rows, y):
+  ys, has = Num(), {}
+  for r in rows:
+    if r[i.at] != "?": has.setdefault(r[i.at], Num()).add(ys.add(y(r)))
+  for v, left in has.items():
+    if min(left.n, ys.n - left.n) >= the.leaf:
+      right = ys.sub(left)
+      yield left.n * left.sd() + right.n * right.sd(), i, v
+
+# tree ------------------------------------------------------------------
+def goes(col, v, x):                   # does x go left at cut (col, v)?
+  return x == "?" or (x <= v if isa(col, Num) else x == v)
+
+# Regression tree on y(row): each node takes the cut (any x column)
+# with the least size-weighted sd of y. Stops when no cut leaves
+# the.leaf rows a side. A leaf keeps its rows.
+class Tree(Box):
+  def __init__(i, data, rows, y):
+    i.rows, i.ys = rows, Num()
+    for r in rows: i.ys.add(y(r))
+    cut = min((c for col in data.x for c in col.cuts(rows, y)),
+              key=lambda c: c[0], default=None)
+    if cut:
+      _, i.col, i.v = cut
+      i.yes = Tree(data, [r for r in rows if i.left(r)], y)
+      i.no  = Tree(data, [r for r in rows if not i.left(r)], y)
+  def left(i, row): return goes(i.col, i.v, row[i.col.at])
+  def leaf(i, row):
+    return i if not i.col else (i.yes if i.left(row) else i.no).leaf(row)
+  def leaves(i, path=()):              # (cuts that lead here, leaf)
+    if not i.col: yield path, i; return
+    yield from i.yes.leaves(path + ((i.col, i.v, True),))
+    yield from i.no.leaves(path + ((i.col, i.v, False),))
+  def show(i, lvl=0, pre="all"):
+    print(f"{i.ys.mu:.2f} {i.ys.n:4}  {'|  ' * lvl}{pre}")
+    if i.col:
+      lt, gt = ("<=", ">") if isa(i.col, Num) else ("==", "!=")
+      i.yes.show(lvl + 1, f"{i.col.txt} {lt} {say(i.v)}")
+      i.no.show(lvl + 1, f"{i.col.txt} {gt} {say(i.v)}")
+
+# planner ---------------------------------------------------------------
+# XTREE-lite: a tree on the labels; jump to the better leaf (lower mean
+# d2h) whose cuts the row breaks least; give the first k broken columns
+# that leaf's mid values.
+def xtree(data, lab):
+  tree = Tree(data, lab.rows, lab.y)
+  leaves = list(tree.leaves())
+  def broken(row, path):               # columns whose cuts row fails
+    out = {}
+    for col, v, yes in path:
+      if goes(col, v, row[col.at]) != yes: out[col.at] = col
+    return list(out.values())
+  def plan(row, k):
+    here, new = tree.leaf(row).ys.mu, row[:]
+    ok = [(len(broken(row, p)), l.ys.mu, p, l) for p, l in leaves
+          if l.ys.mu < here]
+    if ok:
+      _, _, path, leaf = min(ok, key=lambda t: t[:2])
+      cols = clone(data, leaf.rows).cols
+      for col in broken(row, path)[:k]:
+        if cols[col.at].n: new[col.at] = cols[col.at].mid()
+    return new
+  return plan
+
 
 # experiments -----------------------------------------------------------
 ARMS = {"acquire": (acquireBestRest, nn), "random ": (acquireRand, nn)}
@@ -82,7 +169,7 @@ def hybrid(data, lab):                 # XTREE's changes first, then top-k
 
 PLANNERS = {"nudge": (topk, k4or8), "nbn": (nbn, k4or8),
             "xtree": (xtree, lambda d: len(d.x)),
-            "ranges": (ranges, k4or8),
+            "alves": (alves, k4or8),
             "random": (randk, k4or8), "hybrid": (hybrid, k4or8)}
 
 def shootout(data, planners=PLANNERS, n=100):
@@ -506,6 +593,233 @@ def explain(data, lab, train):
   cols = sorted(data.x, key=lambda c: -n.get(c.at, 0))
   return [(c, goal[c.at]) for c in cols if n.get(c.at)]
 
+# Bootstrap map: resample the labels (no new labels). Per resample, the
+# bin holding best's centroid gets +1, rest's gets -1 (same bin: 0).
+# d = that sum / resamples, -1..1. Advice = bin of max d; sep = sum|d|/2,
+# 0 = best and rest centroids always share a bin, 1 = never.
+BINS = 5
+def borders(data, rows=None):          # num col.at -> (cuts, bin mins)
+  out = {}
+  for c in data.x:
+    if isinstance(c, Num):
+      vs = sorted(r[c.at] for r in rows or data.rows if r[c.at] != "?")
+      step = max(1, len(vs) // BINS)
+      cuts = sorted(set(vs[step::step][:BINS - 1]))
+      lows = [vs[0]] + [vs[bisect_right(vs, x)] for x in cuts
+                        if bisect_right(vs, x) < len(vs)]
+      out[c.at] = (cuts, lows)
+  return out
+
+def binof(c, v, cuts):                 # sym: itself; num: its bin's min
+  if v == "?" or not isinstance(c, Num): return v
+  cut, lows = cuts[c.at]
+  return lows[min(len(lows) - 1, bisect_left(cut, v))]
+
+def bootmap(data, lab, cuts, n=100):   # col.at -> {bin: d}
+  d = {c.at: {} for c in data.x}
+  m = len(lab.rows); k = max(2, int(m ** the.bexp))
+  for _ in range(n):
+    rows = sorted((choice(lab.rows) for _ in range(m)), key=lab.y)
+    for w, mid in ((1, mids(data, rows[:k])), (-1, mids(data, rows[k:]))):
+      for c in data.x:
+        v = binof(c, mid[c.at], cuts); d[c.at][v] = d[c.at].get(v, 0) + w/n
+  return d
+
+def onemap(data, lab, cuts, n=None):   # col.at -> {bin: w}: 1 sort, 2 mids
+  rows = sorted(lab.rows, key=lab.y); k = max(2, int(len(rows) ** the.bexp))
+  b, r = rows[:k], rows[k:]
+  wb = 1 - sum(map(lab.y, b)) / len(b)  # +(1 - d2h) of best
+  wr = sum(map(lab.y, r)) / len(r) - 1  # (d2h - 1) of rest
+  d = {c.at: {} for c in data.x}
+  for w, mid in ((wb, mids(data, b)), (wr, mids(data, r))):
+    for c in data.x:
+      v = binof(c, mid[c.at], cuts); d[c.at][v] = d[c.at].get(v, 0) + w
+  return d
+
+def sep(d): return sum(map(abs, d.values())) / 2
+
+PAIRS = 100                            # 0 = all best x rest pairs
+# Pair map: one sort of the labels; every best/rest pair (b, r) adds
+# w = d2h(r) - d2h(b) to b's bin and -w to r's, per x column; / sum w.
+def pairmap(data, lab, cuts):          # col.at -> {bin: -1..1}
+  rows = sorted(lab.rows, key=lab.y); k = max(2, int(len(rows) ** the.bexp))
+  d, tw = {c.at: {} for c in data.x}, 0
+  best, rest = rows[:k], rows[k:]
+  pairs = ([(choice(best), choice(rest)) for _ in range(PAIRS)] if PAIRS
+           else [(b, r) for b in best for r in rest])
+  for b, r in pairs:
+    w = lab.y(r) - lab.y(b)
+    if w < 0: continue
+    tw += w
+    for c in data.x:
+      for row, s in ((b, w), (r, -w)):
+        v = binof(c, row[c.at], cuts)
+        if v != "?": d[c.at][v] = d[c.at].get(v, 0) + s
+  tw = tw or 1                         # all ties: every score 0, no picks
+  return {at: {v: x / tw for v, x in bs.items()} for at, bs in d.items()}
+
+def picks(data, d, n=None):            # top n (default k4or8) bins, W > 0
+  out = [(x, at, v) for at, bs in d.items() for v, x in bs.items() if x > 0]
+  return [(at, v, x) for x, at, v in sorted(out, reverse=True)[:n or k4or8(data)]]
+
+def advise(data, row, ps, j, cuts):    # apply top j picks to row: a row
+  new, done = row[:], {}               # outside a bin moves to its least
+  for at, v, x in ps[:j]:              # value (= the bin's name)
+    done.setdefault(at, set()).add(v)
+    if binof(data.cols[at], new[at], cuts) not in done[at]: new[at] = v
+  return new
+
+def eg_dosep(reps=5, n=100):           # one set: gain from top j picks
+  import json
+  data = Tbl(csv(the.file)); cuts = borders(data)
+  ys = [data.disty(r) for r in data.rows]; room = sum(ys) / len(ys) - min(ys)
+  k, folds = k4or8(data), []
+  for f, (train, test) in enumerate(xval(data.rows, 5 * reps)):
+    seed(the.seed + f)
+    ps = picks(data, pairmap(data, acquireRand(data, train), cuts))
+    g, rs = [0] * (k + 1), sample(test, min(n, len(test)))
+    for r in rs:
+      ref = referee(data, test, r)
+      for j in range(k + 1):
+        g[j] += (ref(r) - ref(advise(data, r, ps, j, cuts))) / room / len(rs)
+    folds.append(dict(g=g, n=len(ps)))
+  print(json.dumps(dict(set="/".join(the.file.split("/")[-2:])[:-4],
+                        folds=folds)), flush=True)
+
+def binplan(data, lab, n=None):        # binplan: one list of bins, from pairs
+  cuts = borders(data, lab.rows)       # cuts from the labels only
+  ps = picks(data, pairmap(data, lab, cuts), n)
+  return lambda row, k: advise(data, row, ps, k, cuts)
+
+def rndbinplan(data, lab):             # binplan, from random labels
+  rnd = acquireRand(data, lab.train); rnd.train = lab.train
+  return binplan(data, rnd)
+
+def eg_binplanline():                  # one set: nudge vs pair lists
+  data = Tbl(csv(the.file))
+  res = shootout(data, {"nudge": (topk, k4or8),
+                        "acq:binplan": (binplan, k4or8),
+                        "rnd:binplan": (rndbinplan, k4or8)})
+  name = "/".join(the.file.split("/")[-2:])[:-4]
+  print(name, len(data.x), *[f"{p}:{g:.4f}:{k:.2f}:{d:.4f}:{t:.3f}"
+        for p, (g, k, d, t) in res.items()], flush=True)
+
+def eg_allline():                      # one set: cheap planners, all rows
+  CHEAP = {"nudge": (topk, k4or8), "rnd:nudge": (rndnudge, k4or8),
+           "rnd:static": (rndstatic, k4or8), "acq:binplan": (binplan, k4or8),
+           "rnd:binplan": (rndbinplan, k4or8), "nbn": (nbn, k4or8),
+           "alves": (alves, k4or8), "xtree": (xtree, lambda d: len(d.x)),
+           "random": (randk, k4or8), "hybrid": (hybrid, k4or8)}
+  data = Tbl(csv(the.file))
+  res = shootout(data, CHEAP, n=10 ** 9)
+  name = "/".join(the.file.split("/")[-2:])[:-4]
+  print(name, len(data.x), *[f"{p}:{g:.4f}:{k:.2f}:{d:.4f}:{t:.3f}"
+        for p, (g, k, d, t) in res.items()], flush=True)
+
+def eg_doseline():                     # one set: rnd:pairs, all test rows
+  import json                          # gain by picks applied, by changes
+  data = Tbl(csv(the.file)); K = 8
+  g, n, g2, n2 = [0] * (K + 1), [0] * (K + 1), {}, {}
+  for f, (train, test) in enumerate(xval(data.rows)):
+    seed(the.seed + f)
+    lab = acquireRand(data, train); lab.train = train
+    plan = rndbinplan(data, lab)
+    for r in test:
+      near = [t for t in sample(test, min(the.near, len(test))) if t is not r]
+      w0 = data.win(data.disty(data.nearest(near, r)))
+      for j in range(K + 1):
+        new = plan(r, min(j, k4or8(data)))
+        x = data.win(data.disty(data.nearest(near, new))) - w0
+        c = sum(a != b for a, b in zip(r, new))
+        g[j] += x; n[j] += 1
+        g2[c] = g2.get(c, 0) + x; n2[c] = n2.get(c, 0) + 1
+  print(json.dumps(dict(set="/".join(the.file.split("/")[-2:])[:-4],
+    k=k4or8(data), dose=[a / b for a, b in zip(g, n)],
+    changes={c: [g2[c] / n2[c], n2[c]] for c in sorted(g2)})), flush=True)
+
+KS = list(range(11)) + [12, 15, 20, 25, 30, 40]
+
+def eg_kneepline(n=50):                # one set: rnd:pairs, j picks, worse
+  data = Tbl(csv(the.file)); g = [0] * len(KS)   # half of test (evaluator)
+  folds = list(xval(data.rows))
+  for f, (train, test) in enumerate(folds):
+    seed(the.seed + f)
+    plan = binplan(data, acquireRand(data, train), max(KS))
+    worse = sorted(test, key=data.disty)[len(test) // 2:]
+    rs = sample(worse, min(n, len(worse)))
+    for r in rs:
+      ref = referee(data, test, r)
+      for i, k in enumerate(KS):
+        g[i] += (data.win(ref(plan(r, k))) - data.win(ref(r))) / len(rs) / len(folds)
+  name = "/".join(the.file.split("/")[-2:])[:-4]
+  print(name, len(data.x), *["%.4f" % x for x in g], flush=True)
+
+def eg_baline(n=100):                  # one set: rnd:pairs, mean win of
+  data = Tbl(csv(the.file)); b = a = m = 0   # 100 test rows, before/after
+  for f, (train, test) in enumerate(xval(data.rows)):
+    seed(the.seed + f)
+    plan = binplan(data, acquireRand(data, train))
+    for r in sample(test, min(n, len(test))):
+      ref = referee(data, test, r)
+      b += data.win(ref(r)); a += data.win(ref(plan(r, k4or8(data)))); m += 1
+  name = "/".join(the.file.split("/")[-2:])[:-4]
+  print(name, len(data.x), "%.4f %.4f" % (b / m, a / m), flush=True)
+
+def eg_mapp():                         # 4 sets: pair map, fold 0 + 10-fold
+  import json                          # cuts from each fold's 45 labels
+  for name in ["config/SS-A", "misc/auto93", "process/nasa93dem",
+               "misc/Wine_quality"]:
+    data = Tbl(csv(f"~/gits/moot/optimize/{name}.csv"))
+    seen, maps = {}, []
+    key = lambda cuts, at, v: cuts[at][1].index(v) if at in cuts else v
+    for f, (train, test) in enumerate(xval(data.rows)):
+      seed(the.seed + f)
+      lab = acquireRand(data, train); cuts = borders(data, lab.rows)
+      d = pairmap(data, lab, cuts); maps.append((cuts, d))
+      for at, v, x in picks(data, d):  # num bins matched by quintile
+        seen[(at, key(cuts, at, v))] = seen.get((at, key(cuts, at, v)), 0) + 1
+    cuts, d = maps[0]; cols = []
+    chosen = picks(data, d)
+    for c in data.x:
+      mine = [(v, x) for at, v, x in chosen if at == c.at]
+      if not mine: continue
+      cols.append(dict(name=c.txt, bins=cuts[c.at][1] if c.at in cuts else None,
+        d={str(v): x for v, x in d[c.at].items()},
+        picks=[str(v) for v, x in mine], top=max(x for v, x in mine),
+        folds={str(v): seen.get((c.at, key(cuts, c.at, v)), 0) for v in d[c.at]}))
+    cols.sort(key=lambda x: -x["top"])
+    print(json.dumps(dict(set=name, k=k4or8(data), nfolds=len(maps),
+                          cols=cols)), flush=True)
+
+def eg_mapc(): eg_mapb(how=onemap)     # 4 sets: 1-sort map, as JSON
+
+def eg_mapb(n=100, how=bootmap):       # 4 sets: bootstrap map, as JSON
+  import json
+  for name in ["config/SS-A", "misc/auto93", "process/nasa93dem",
+               "misc/Wine_quality"]:
+    data = Tbl(csv(f"~/gits/moot/optimize/{name}.csv"))
+    k, D, tops, advs, cuts = k4or8(data), {}, [], [], borders(data)
+    folds = list(xval(data.rows))
+    for f, (train, test) in enumerate(folds):
+      seed(the.seed + f)
+      d = how(data, acquireRand(data, train), cuts, n)
+      tops.append(sorted(data.x, key=lambda c: -sep(d[c.at]))[:k])
+      advs.append({c.at: max(d[c.at], key=d[c.at].get) for c in data.x})
+      for c in data.x:
+        for v, x in d[c.at].items():
+          D.setdefault(c.at, {}); D[c.at][v] = D[c.at].get(v, 0) + x/len(folds)
+    cols = []
+    for c in data.x:
+      d = D[c.at]; adv = max(d, key=d.get)
+      bins = cuts[c.at][1] if c.at in cuts else None
+      cols.append(dict(name=c.txt, bins=bins, sep=sep(d), adv=str(adv),
+        d={str(v): x for v, x in d.items()},
+        top=sum(c in t for t in tops),
+        agree=sum(a[c.at] == adv for a in advs)))
+    cols.sort(key=lambda x: -x["sep"])
+    print(json.dumps(dict(set=name, k=k, folds=len(folds), cols=cols[:k])),
+          flush=True)
+
 def eg_static(js=range(9), n=100):     # 62 sets: gain from top-j rules
   names = [l.strip() for l in open("runs/active-sets.txt") if l.strip()]
   for name in names:
@@ -602,6 +916,11 @@ def par(flag, jobs=4):                 # 62 sets, jobs at once, 1800 s each
 def eg_taball(): par("--cfline")       # TabICL, DiCE, REVISE (CPython)
 def eg_nsall():  par("--nsline")       # NSGA-III (CPython)
 def eg_pyall():  par("--shline")       # PLANNERS incl. SA (PyPy)
+def eg_binplanall(): par("--binplanline", 8) # nudge vs binplan (PyPy)
+def eg_allall():  par("--allline", 8)   # cheap planners, all rows (PyPy)
+def eg_doseall(): par("--doseline", 8)  # rnd:pairs dose, all rows (PyPy)
+def eg_kneepall(): par("--kneepline", 8) # rnd:pairs knee, 62 sets (PyPy)
+def eg_baall():   par("--baline", 8)    # rnd:pairs before/after (PyPy)
 
 def cli(args):
   while args:
@@ -710,9 +1029,10 @@ def test_xtree():                      # plans change at most k columns
 def test_noleak():                     # method code: y via Labels only
   import inspect
   for f in (acquireRand, acquireBestRest, nn, best, toward, topk, nbn,
-            xtree, planner, mutate, ranges, randk, tabicl, xk, hybrid,
+            xtree, planner, mutate, alves, randk, tabicl, xk, hybrid,
             spec, _revise, _dice, shared, sa, nsga3, rndnudge,
-            explain, static, rndstatic):
+            explain, static, rndstatic, bootmap, onemap, pairmap, picks, advise, binplan,
+            rndbinplan):
     assert "disty" not in inspect.getsource(f), f.__name__
   data = Tbl(csv(the.file))
   lab, caught = Labels(data, data.rows[:10]), False

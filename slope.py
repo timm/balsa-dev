@@ -30,6 +30,13 @@ class Box(dict):                       # a dict, with dot access too
   __getattr__, __setattr__ = dict.get, dict.__setitem__
   def __repr__(i): return type(i).__name__ + say(dict(i))
 
+def of(doc):                           # @of("..") def f(i:Num): f -> Num.f
+  def deco(fn):
+    fn.__doc__ = doc
+    setattr(fn.__annotations__[fn.__code__.co_varnames[0]], fn.__name__, fn)
+    return fn
+  return deco
+
 # data ------------------------------------------------------------------
 # Upper = Num, else Sym. Ends: + - goal, ! class, X skip. ? = unknown.
 class Num(Box):
@@ -41,20 +48,6 @@ class Num(Box):
       i.n += 1; d = v - i.mu; i.mu += d / i.n; i.m2 += d * (v - i.mu)
       i.lo, i.hi = min(v, i.lo), max(v, i.hi)
     return v
-  def sub(i, o):                       # i minus o (o's values were in i)
-    u = Num(i.txt, i.at); u.n, u.lo, u.hi = i.n - o.n, i.lo, i.hi
-    if u.n > 0:
-      u.mu = (i.n * i.mu - o.n * o.mu) / u.n
-      u.m2 = max(0, i.m2 - o.m2 - o.n * u.n / i.n * (o.mu - u.mu) ** 2)
-    return u
-  def cuts(i, rows, y):                # (score, col, v): x <= v goes left
-    ys, left = Num(), Num()
-    xy = sorted((r[i.at], ys.add(y(r))) for r in rows if r[i.at] != "?")
-    for j, (x, v) in enumerate(xy[:-1]):
-      left.add(v)
-      if x != xy[j + 1][0] and min(left.n, ys.n - left.n) >= the.leaf:
-        right = ys.sub(left)
-        yield left.n * left.sd() + right.n * right.sd(), i, x
   def mid(i): return i.mu
   def sd(i): return 0 if i.n <= 1 else (i.m2 / (i.n - 1)) ** .5
   def div(i): return i.sd() / (i.hi - i.lo + 1E-32)  # sd, share of range
@@ -78,14 +71,6 @@ class Sym(Box):
   def add(i, v):
     if v != "?": i.n += 1; i.has[v] = 1 + i.has.get(v, 0)
     return v
-  def cuts(i, rows, y):                # (score, col, v): x == v goes left
-    ys, has = Num(), {}
-    for r in rows:
-      if r[i.at] != "?": has.setdefault(r[i.at], Num()).add(ys.add(y(r)))
-    for v, left in has.items():
-      if min(left.n, ys.n - left.n) >= the.leaf:
-        right = ys.sub(left)
-        yield left.n * left.sd() + right.n * right.sd(), i, v
   def mid(i): return max(i.has, key=i.has.get) if i.has else "?"
   def div(i):                          # entropy
     return -sum(c/i.n * log(c/i.n, 2) for c in i.has.values() if c>0)
@@ -120,37 +105,6 @@ class Tbl(Box):
 def clone(data, rows=[]): return Tbl([[c.txt for c in data.cols]]+rows)
 
 def mids(data, rows): return [c.mid() for c in clone(data, rows).cols]
-
-# tree ------------------------------------------------------------------
-def goes(col, v, x):                   # does x go left at cut (col, v)?
-  return x == "?" or (x <= v if isa(col, Num) else x == v)
-
-# Regression tree on y(row): each node takes the cut (any x column)
-# with the least size-weighted sd of y. Stops when no cut leaves
-# the.leaf rows a side. A leaf keeps its rows.
-class Tree(Box):
-  def __init__(i, data, rows, y):
-    i.rows, i.ys = rows, Num()
-    for r in rows: i.ys.add(y(r))
-    cut = min((c for col in data.x for c in col.cuts(rows, y)),
-              key=lambda c: c[0], default=None)
-    if cut:
-      _, i.col, i.v = cut
-      i.yes = Tree(data, [r for r in rows if i.left(r)], y)
-      i.no  = Tree(data, [r for r in rows if not i.left(r)], y)
-  def left(i, row): return goes(i.col, i.v, row[i.col.at])
-  def leaf(i, row):
-    return i if not i.col else (i.yes if i.left(row) else i.no).leaf(row)
-  def leaves(i, path=()):              # (cuts that lead here, leaf)
-    if not i.col: yield path, i; return
-    yield from i.yes.leaves(path + ((i.col, i.v, True),))
-    yield from i.no.leaves(path + ((i.col, i.v, False),))
-  def show(i, lvl=0, pre="all"):
-    print(f"{i.ys.mu:.2f} {i.ys.n:4}  {'|  ' * lvl}{pre}")
-    if i.col:
-      lt, gt = ("<=", ">") if isa(i.col, Num) else ("==", "!=")
-      i.yes.show(lvl + 1, f"{i.col.txt} {lt} {say(i.v)}")
-      i.no.show(lvl + 1, f"{i.col.txt} {gt} {say(i.v)}")
 
 # labels ----------------------------------------------------------------
 # RULE: method code sees y only through Labels: built from labelled rows,
@@ -242,32 +196,9 @@ def nbn(data, lab):                    # toward the nearest best label
   bs = best(data, lab)
   return lambda row, k: toward(data, row, data.nearest(bs, row), k)
 
-# XTREE-lite: a tree on the labels; jump to the better leaf (lower mean
-# d2h) whose cuts the row breaks least; give the first k broken columns
-# that leaf's mid values.
-def xtree(data, lab):
-  tree = Tree(data, lab.rows, lab.y)
-  leaves = list(tree.leaves())
-  def broken(row, path):               # columns whose cuts row fails
-    out = {}
-    for col, v, yes in path:
-      if goes(col, v, row[col.at]) != yes: out[col.at] = col
-    return list(out.values())
-  def plan(row, k):
-    here, new = tree.leaf(row).ys.mu, row[:]
-    ok = [(len(broken(row, p)), l.ys.mu, p, l) for p, l in leaves
-          if l.ys.mu < here]
-    if ok:
-      _, _, path, leaf = min(ok, key=lambda t: t[:2])
-      cols = clone(data, leaf.rows).cols
-      for col in broken(row, path)[:k]:
-        if cols[col.at].n: new[col.at] = cols[col.at].mid()
-    return new
-  return plan
-
 # Alves-style: keep each x inside the best labels' range; the k
 # columns farthest outside go to the nearest edge (syms: to the mode).
-def ranges(data, lab):
+def alves(data, lab):
   cols = clone(data, best(data, lab)).cols
   def gap(c, v):                       # how far v sits outside c's range
     b = cols[c.at]

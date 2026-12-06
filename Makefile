@@ -254,6 +254,25 @@ $(Tmp)/bashrc:   $(Here)/Makefile | $(Tmp) ; $(call mark,bashrc)   > $@
 #   PS1="\033[36m$(basename "${PWD%/*}")/\W$b\033[0m> "
 # }
 # PROMPT_COMMAND=_p
+# # micros: micro with our keys/look; config in a throwaway dir
+# micros() {
+#   local tmpdir rc
+#   tmpdir=$(mktemp -d)
+#   cat << 'EOF' > "$tmpdir/bindings.json"
+# {
+#     "Alt-/": "lua:comment.comment",
+#     "CtrlUnderscore": "lua:comment.comment",
+#     "Alt-g": "ToggleHelp",
+#     "Alt-|": "VSplit",
+#     "Alt-_": "HSplit"
+# }
+# EOF
+#   micro -config-dir "$tmpdir" -colorscheme atom-dark -keymenu true \
+#         -tabsize 2 -tabstospaces true "$@"
+#   rc=$?
+#   rm -rf "$tmpdir"
+#   return $rc
+# }
 # cd {Here}
 
 SE   = binary_config,config,hpo,process,systems
