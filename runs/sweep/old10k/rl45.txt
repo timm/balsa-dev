@@ -1,0 +1,3 @@
+behavior_data/player_statistics_cleaned_final 26 45 binplan2:0.4269:5.86:0.2141:0.066 cfrl:0.0197:19.95:0.1479:3603.362 cfrl@k:0.0474:8.00:0.1516:0.394
+behavior_data/student_dropout 33 45 binplan2:0.1998:5.54:0.3935:0.090 cfrl:0.2116:17.35:0.3420:6376.574 cfrl@k:0.0922:8.00:0.3554:0.745
+behavior_data/WA_Fn-UseC_-HR-Employee-Attrition 32 45 binplan2:0.1695:6.03:0.3522:0.115 cfrl:-0.0134:15.78:0.2840:5958.856 cfrl@k:-0.0010:8.00:0.2951:0.877
