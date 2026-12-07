@@ -1,7 +1,6 @@
 \documentclass[conference]{IEEEtran}
 \usepackage[table]{xcolor}
 \usepackage{alltt,booktabs,amsmath,amssymb,graphicx,array}
-\graphicspath{{../}}               % figures live one folder up
 \newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
 \usepackage{url}
 \usepackage[hidelinks]{hyperref}
@@ -16,7 +15,7 @@
 \newcommand{\slot}[1]{\textsc{#1}}
 
 \begin{document}
-\title{Slope: Planning From a Handful of Labels}
+\title{notbad: Planning From a Handful of Labels}
 \author{\IEEEauthorblockN{Tim Menzies}
 \IEEEauthorblockA{NC State University, USA}}
 \maketitle
@@ -92,7 +91,7 @@ and (2)~more elaborate modelling would add little or no value.}
 
 \begin{figure}[!t]
 \centering
-\includegraphics[width=\columnwidth]{slope_toy.pdf}
+\includegraphics[width=\columnwidth]{notbad_toy.pdf}
 \caption{An illustration (synthetic data): one table of 60 rows, cut
 two ways. Light: cells that hold a row. Dark: cells that hold four or
 more. (DBSCAN~\cite{sander98} asks a cluster in $d$ dimensions for
@@ -101,8 +100,8 @@ with a row grow less (9 to 15). Cells with four or more rows fall (6 to
 4), yet those 4 cells still hold 44 of the 60 rows.}
 \label{fig:toy}
 \end{figure}
-To test it, we wrote the simplest planner we could, \kw{binplan}, and
-ran it from random labels (\kw{rnd:binplan2}; the 2 is for its two
+To test it, we wrote the simplest planner we could, \kw{notbad}, and
+ran it from random labels (\kw{rnd:notbad2}; the 2 is for its two
 uses of contrast, \S\ref{sec:contrast}).
 Label 45 rows at random and sort them; call the best few \kw{best} and
 the others \kw{rest}. Cut every attribute into a few bins. Then compare
@@ -119,15 +118,15 @@ comparison), every planner given 45 labels and scored the same way
 (\S\ref{sec:big}). The BINGO assumption held
 (Fig.~\ref{fig:planners}):
 \begin{itemize}
-\item rnd:binplan2 ranks first, tied with its variant that chooses labels
+\item rnd:notbad2 ranks first, tied with its variant that chooses labels
   cleverly, with a hybrid that makes XTREE's changes first, and with a
   planner guided by TabICL that takes over a thousand times as long.
-\item Second rank: alves, simulated annealing, NSGA-III, and binplan
+\item Second rank: alves, simulated annealing, NSGA-III, and notbad
   with one or both of its contrasts removed. The two searchers take
   thousands of times as long.
 \item A reinforcement learner (CFRL), XTREE and DiCE rank third, and
   REVISE fifth, below a planner that copies values at random.
-\item A reinforcement learner (CFRL) is below rnd:binplan2 on 51 of 60
+\item A reinforcement learner (CFRL) is below rnd:notbad2 on 51 of 60
   data sets, at over ten thousand times the cost, and giving it 500 or
   1,000 labels does not close the gap (Fig.~\ref{fig:planners},
   \S\ref{sec:rl}).
@@ -146,7 +145,7 @@ The contributions of this paper are:
 \item A \kw{rig} for comparing planners that cannot see the answers:
   four slots, six rules against leaks, and a referee that scores plans
   for rows that do not exist (\S\ref{sec:big}).
-\item \kw{rnd:binplan2}, a planner small enough to read in a minute, that no
+\item \kw{rnd:notbad2}, a planner small enough to read in a minute, that no
   other method here beats; its one list is both advice for a whole
   data set and a plan for each row.
 \item Table~\ref{tab:assume}: for nine families of methods, what each
@@ -164,7 +163,7 @@ methods may earn their cost.
 what that says about the assumption for this kind of data. $a > b$:
 $a$ ranks above $b$; $a \approx b$: same rank (\S\ref{sec:terms}).
 Rows are grouped as in Table~\ref{tab:planners}. Planning results
-(binplan, hybrid, xtree, sa, nsga3, dice, revise, random, tabicl) are
+(notbad, hybrid, xtree, sa, nsga3, dice, revise, random, tabicl) are
 from Fig.~\ref{fig:planners}; scoring results (1nn,
 forest, lgbm, tabicl) are from our earlier optimization study, rerun
 without its leak.}
@@ -180,7 +179,7 @@ without its leak.}
 Foundation models (TabICL) &
 \kw{priors from millions of other tables} are needed to read this
 one. &
-Planning: tabicl $\approx$ binplan, at about 1,200 times the cost.\newline
+Planning: tabicl $\approx$ notbad, at about 1,200 times the cost.\newline
 Scoring: tabicl $>$ 1nn, at 80--175 times the cost. &
 Priors help scoring but not planning. They matter only where that
 cost is acceptable.\\
@@ -189,7 +188,7 @@ cost is acceptable.\\
 \rowcolor{gray!20}
 Reinforcement learning (CFRL) &
 \kw{a policy can be learned} from many trials, each rewarded. &
-binplan $>$ cfrl; cfrl ranks third, with xtree and dice
+notbad $>$ cfrl; cfrl ranks third, with xtree and dice
 (Fig.~\ref{fig:planners}).\newline
 More labels do not help cfrl: 0.32 at 45, 0.26 at 500 and 1,000. &
 A policy learned from 45, or even 1,000, labels does not beat one
@@ -198,18 +197,18 @@ problem.\\
 \rowcolor{black}
 \multicolumn{4}{l}{\textcolor{white}{\textbf{Contrast methods, landing at a destination}}}\\
 \rowcolor{gray!20}
-binplan (one list of bins, scored by best/rest pairs) &
+notbad (one list of bins, scored by best/rest pairs) &
 the \kw{BINGO assumption}: (1)~simple model construction is enough;
 and (2)~more elaborate modelling would add little or no value. &
-binplan $\approx$ or $>$ every other planner, at a tiny cost. &
+notbad $\approx$ or $>$ every other planner, at a tiny cost. &
 This assumption holds, and it explains every other row. If rows sit in
 a few groups, any 45 labels reach the good group, a few bins describe
 it, and there is no boundary, manifold or surface left to learn.\\
 Decision trees (XTREE, hybrid) &
 \kw{effects are conditional}: what to change depends on the branch
 (context) a row sits in. &
-binplan $>$ xtree.\newline
-hybrid $\approx$ binplan. &
+notbad $>$ xtree.\newline
+hybrid $\approx$ notbad. &
 One list, applied only where a row fails it, beats advice that depends
 on the row's branch. A tree's first few changes are a good start, but
 not better than the list.\\
@@ -220,8 +219,8 @@ Counterfactual explainers (DiCE, REVISE) &
 \kw{a sharp boundary is nearby}: the smallest change across it is an
 actionable plan. REVISE adds: \kw{data lies on a curved manifold} that
 must be learned. &
-binplan $>$ dice $>$ random $>$ revise.\newline
-binplan's plans sit about as near to real rows (0.21) as revise's
+notbad $>$ dice $>$ random $>$ revise.\newline
+notbad's plans sit about as near to real rows (0.21) as revise's
 (0.19). &
 The same contrast does better as a destination than as a boundary:
 with 45 labels the edge is uncertain, and the smallest change across it
@@ -233,12 +232,12 @@ moving a value into a bin real rows occupy gives it.\\
 Simulated annealing &
 \kw{local minima} trap greedy moves, so some worse moves must be
 accepted to escape. &
-binplan $>$ sa. &
+notbad $>$ sa. &
 No local minima worth escaping: one greedy jump is enough.\\
 Genetic algorithms (NSGA-III) &
 \kw{attributes interact} (non-linearity), so good rows must be bred
 by recombination; goals trade off, so a Pareto front must be kept. &
-binplan $>$ nsga3.\newline
+notbad $>$ nsga3.\newline
 sa (one summed goal) $\approx$ nsga3 (goals kept apart). &
 Attributes can be changed one at a time, independently. Goals can be
 summed into one.\\
@@ -248,7 +247,7 @@ summed into one.\\
 Active learning (best/rest) &
 \kw{good rows are rare}: which rows get labelled decides what can be
 learned. &
-rnd:binplan2 $\approx$ acq:binplan2.\newline
+rnd:notbad2 $\approx$ acq:notbad2.\newline
 rnd:1nn $\approx$ acq:1nn. &
 Good rows are not rare: 45 random labels find them. Choosing what to
 label is not needed.\\
@@ -269,7 +268,7 @@ Few attributes matter.\\
 
 \begin{figure*}[!t]
 \centering
-\includegraphics[width=\textwidth]{slope_bingo.png}
+\includegraphics[width=\textwidth]{notbad_bingo.png}
 \caption{The BINGO test, per data set (rows in brackets), sorted by the
 vertical gap between before and after, as drawn: smallest gap on the
 left. Each point is the mean over the trials that picked that data set.
@@ -423,7 +422,7 @@ The plan for one row is that row's \kw{recourse}, the term used by
 counterfactual explainers such as DiCE and REVISE. A \kw{policy}
 $\pi: x^0 \mapsto x'$ gives a plan for every row, as in
 reinforcement learning (\emph{one guideline for every project in a
-portfolio}). Binplan returns a policy: one ranked list, which applied
+portfolio}). Notbad returns a policy: one ranked list, which applied
 to a row gives that row's recourse.
 
 All four tasks are easy when $|L| = |R|$. Optimization and planning
@@ -472,7 +471,7 @@ loop that may look at every \kw{y}.
   \kw{1nn} over the labels; a \kw{regression tree}; \kw{TabICL}~\cite{qu25};
   a best-vs-rest \kw{classifier} (a random forest for
   DiCE, a small neural net plus autoencoder for REVISE).\\
-\slot{Plan} & \kw{binplan} (move a row into the first $k$ bins of one
+\slot{Plan} & \kw{notbad} (move a row into the first $k$ bins of one
   ranked list); \kw{alves}~\cite{alves10}; \kw{XTREE}~\cite{krishna17};
   \kw{hybrid} (XTREE, then the best labels' centroid);
   \kw{random}; \kw{SA}~\cite{kirk83}; \kw{NSGA-III}~\cite{deb14};
@@ -539,7 +538,7 @@ a centroid). A \kw{boundary} planner moves it just across a learned
 edge between good and bad, by the smallest change that will do; this
 is what counterfactual explainers do. A \kw{best-guess} planner moves
 it wherever a guessed score is highest. The axes are separate: DiCE
-and REVISE are built on the same best/rest contrast as binplan, but
+and REVISE are built on the same best/rest contrast as notbad, but
 land at a boundary, not a destination. A few \kw{baselines} fit
 neither axis.
 
@@ -565,8 +564,8 @@ furthest from the centroid of rest:
   \kw{return} lab
 \end{code}
 
-\subsection{Plan: binplan}\label{sec:explain}
-\kw{binplan} (planning with bins) builds one ranked list of advice from the 45 labels, and
+\subsection{Plan: notbad}\label{sec:explain}
+\kw{notbad} (planning with bins) builds one ranked list of advice from the 45 labels, and
 uses that list to plan every row. Everything it needs comes from the
 labelled rows: their y values, and their x values to set the bins.
 
@@ -593,9 +592,9 @@ exact score of every bin, with nothing drawn at random.
 The code below takes the score as a parameter (here, d2h) and a
 parameter \kw{sides} for how much of the contrast to use. With
 \kw{sides=2}, the default, it is the method just described, which we
-call \kw{binplan2}. With \kw{sides=1} the rest rows are not marked
-down (\kw{binplan1}), and with \kw{sides=0} a bin is scored by how
-many best rows it holds (\kw{binplan0}). \S\ref{sec:contrast} compares
+call \kw{notbad2}. With \kw{sides=1} the rest rows are not marked
+down (\kw{notbad1}), and with \kw{sides=0} a bin is scored by how
+many best rows it holds (\kw{notbad0}). \S\ref{sec:contrast} compares
 the three.
 
 \kw{List.} Keep the bins that score above zero, sort them, best first.
@@ -603,7 +602,7 @@ To plan a row, walk down the list: if the row's value is already in
 the bin, leave it; otherwise set it to the bin's least value, which is
 also the bin's name (for a symbol, the symbol). Stop after $k$ items:
 \begin{code}
-\kw{def} binplan(lab, score=d2h, sides=2):
+\kw{def} notbad(lab, score=d2h, sides=2):
   \cm{# in: labelled rows; score (less is better);}
   \cm{#     sides = 0, 1 or 2 uses of contrast.}
   \cm{# out: plan(row, k)}
@@ -630,8 +629,8 @@ also the bin's name (for a symbol, the symbol). Stop after $k$ items:
 \end{code}
 \noindent
 We use $k=4$ for tables of at most 11 x columns, else 8 (the \kw{4/8
-rule}, \S\ref{sec:knee}). \kw{rnd:binplan2} builds the list from random
-labels; \kw{acq:binplan2} from best/rest labels. One list per fold serves
+rule}, \S\ref{sec:knee}). \kw{rnd:notbad2} builds the list from random
+labels; \kw{acq:notbad2} from best/rest labels. One list per fold serves
 every test row of that fold: the list is \emph{population-level}
 advice, and the items a given row does not yet meet are that row's
 \emph{individual} plan.
@@ -646,9 +645,9 @@ hold. For a row, every attribute outside its range is a candidate
 change, ranked by how far outside it is. The $k$ furthest move to the
 nearest edge of their range; a symbol that no best label holds moves to
 the best labels' most common value. Attributes already inside their
-range are left alone. Like binplan, alves gives one piece of advice per
+range are left alone. Like notbad, alves gives one piece of advice per
 attribute for a whole data set, applied only where a row breaks it;
-unlike binplan, it never looks at the \kw{rest}, so it cannot tell a
+unlike notbad, it never looks at the \kw{rest}, so it cannot tell a
 range that separates good rows from bad from one that all rows share.
 
 \kw{XTREE}~\cite{krishna17} plans with a decision tree. It grows a
@@ -778,7 +777,7 @@ for which we know no precedent on tables.
 
 Reinforcement learning usually assumes many real rewards. Here it has
 45 labels, so its classifier is weak. To test it nearer its home
-ground, we also run it and binplan on 500 and 1,000 labels, for 12
+ground, we also run it and notbad on 500 and 1,000 labels, for 12
 data sets of varied size and kind.
 
 CFRL's default is 100,000 training steps, which would take days per
@@ -862,7 +861,7 @@ non-SE & sales & 5 & 247--2,205 & 14--31 & 1--8 & 50 & Retail sales and marketin
 \section{Results}\label{sec:results}
 
 We ran three studies, in this order. The first asks how many items of
-binplan's list a plan should apply; its answer fixes $k$
+notbad's list a plan should apply; its answer fixes $k$
 (Fig.~\ref{fig:knee}, \S\ref{sec:knee}). The second uses that $k$ to
 compare seventeen planner variants (Fig.~\ref{fig:planners},
 Table~\ref{tab:planners},
@@ -875,15 +874,15 @@ what it says, how much each item adds, and how stable it is
 
 \begin{figure}[!t]
 \centering
-\includegraphics[width=\columnwidth]{slope_knee.png}
-\caption{Study 1. Win gain as the first $j$ items of binplan's list are
+\includegraphics[width=\columnwidth]{notbad_knee.png}
+\caption{Study 1. Win gain as the first $j$ items of notbad's list are
 applied, $j$ from 0 to 40, for tables grouped by their number of x
 columns. Solid lines: mean over the data sets in a group. Dashed lines:
 standard error of that mean. Big dots: each line's \kw{elbow}.}
 \label{fig:knee}
 \end{figure}
 
-Binplan (\S\ref{sec:algs}) has one setting: $k$, how many of its
+Notbad (\S\ref{sec:algs}) has one setting: $k$, how many of its
 items a plan applies. To choose it, we built the list from 45 random
 labels in each of the 10 folds (5$\times$2 cross-validation) of all 62
 data sets, keeping every bin that scores above zero, and applied its
@@ -918,9 +917,9 @@ so its gains are smaller than those of Fig.~\ref{fig:knee}.
 
 \begin{figure*}[!t]
 \centering
-\includegraphics[width=\textwidth]{slope_planners.png}
+\includegraphics[width=\textwidth]{notbad_planners.png}
 \caption{Study 2. Above the line: seventeen planner variants on 60
-data sets, all with 45 labels. Below it: rnd:binplan2 and the
+data sets, all with 45 labels. Below it: rnd:notbad2 and the
 reinforcement learner CFRL with 500 and 1,000 labels, on 12 data sets
 (\S\ref{sec:rl}). \textbf{Rig}: the number of labels. Ranks and
 colours apply above the line only; the dots below it are white. The
@@ -932,7 +931,7 @@ what drives each planner and where its plans land
 \kw{win gain} per planner, with whiskers of $\pm$ one standard error
 ($\mathit{sd}/\sqrt{n}$, $n=60$ data sets). Colours and the dotted
 bands show \kw{rank} (rank=1 is best; green best, red worst).
-\textbf{Right:} \kw{run time}. Bars: multiples of rnd:binplan2's time
+\textbf{Right:} \kw{run time}. Bars: multiples of rnd:notbad2's time
 (which is 1), log scale. Numbers: seconds per data set.
 All terms are defined in \S\ref{sec:terms}.}
 \label{fig:planners}
@@ -961,10 +960,10 @@ per row.}
 \textbf{Planner} & \textbf{Drives} & \textbf{Lands} & \textbf{What it does} & \textbf{Built} &
 \textbf{Rest} & \textbf{Search} & \textbf{Advice} & \textbf{Gain} & \textbf{Changes}\\
 \midrule
-rnd:binplan2 & contrast & destination & Binplan, with the 45 labels chosen at random (this paper's main method). & scored bins & yes & no & per data set & 0.47 & 3.6\\
+rnd:notbad2 & contrast & destination & Notbad, with the 45 labels chosen at random (this paper's main method). & scored bins & yes & no & per data set & 0.47 & 3.6\\
 \rowcolor{gray!20}
-acq:binplan2 & contrast & destination & Binplan, with the 45 labels chosen by best/rest active learning. & scored bins & yes & no & per data set & 0.48 & 3.7\\
-rnd:binplan1 & contrast & destination & Binplan without the rest rows: bins scored by the best rows, each weighted by how far it beats the mean of rest (\S\ref{sec:contrast}). & scored bins & mean only & no & per data set & 0.38 & 2.4\\
+acq:notbad2 & contrast & destination & Notbad, with the 45 labels chosen by best/rest active learning. & scored bins & yes & no & per data set & 0.48 & 3.7\\
+rnd:notbad1 & contrast & destination & Notbad without the rest rows: bins scored by the best rows, each weighted by how far it beats the mean of rest (\S\ref{sec:contrast}). & scored bins & mean only & no & per data set & 0.38 & 2.4\\
 \rowcolor{gray!20}
 hybrid & contrast & destination & Makes XTREE's changes first, then fills up to $k$ from the mean row of the best labels. & tree + best centroid & yes & no & per row & 0.50 & 5.1\\
 xtree & contrast & destination & Grows a regression tree on the labels; moves a row from its own leaf to the nearest better leaf's centroid. & regression tree & yes & no & per row & 0.29 & 1.0\\
@@ -989,7 +988,7 @@ cfrl@k & reward & boundary & cfrl, keeping only its $k$ largest changes. & as cf
 \midrule
 alves & baseline & destination & Moves the $k$ attributes furthest outside the range of the best six labels to that range's nearest edge. & ranges of best & no & no & per row & 0.45 & 3.2\\
 \rowcolor{gray!20}
-rnd:binplan0 & baseline & destination & Binplan with no contrast: bins scored by how many best rows they hold. & scored bins & no & no & per data set & 0.36 & 2.4\\
+rnd:notbad0 & baseline & destination & Notbad with no contrast: bins scored by how many best rows they hold. & scored bins & no & no & per data set & 0.36 & 2.4\\
 \midrule
 random & baseline & --- & Sets $k$ random attributes to values taken from random labels. & nothing & no & no & per row & 0.13 & 3.4\\
 \end{tabular}
@@ -1008,11 +1007,11 @@ random & baseline & --- & Sets $k$ random attributes to values taken from random
   \texttt{train} and once \texttt{test}. That is 10 folds per set.
 \item \textbf{Labels.} In each fold, \slot{Acquire} buys 45 labels from
   \texttt{train} with the \kw{best/rest} rule of Table~\ref{tab:slots}.
-  Every planner sees the same 45 labels, except \kw{rnd:binplan2}.
+  Every planner sees the same 45 labels, except \kw{rnd:notbad2}.
 \item \textbf{acq: and rnd:.} The \slot{Acquire} used: \kw{acq:} is
   best/rest, \kw{rnd:} is random. Both use the same fold, test rows and
   referee neighbours, so they differ only in which 45 rows were
-  labelled. rnd:binplan2's time includes its random acquisition.
+  labelled. rnd:notbad2's time includes its random acquisition.
 \item \textbf{Rows planned.} In each fold, 100 \texttt{test} rows are picked at
   random and every planner plans each of them: 1,000 plans per planner
   per data set.
@@ -1032,16 +1031,16 @@ random & baseline & --- & Sets $k$ random attributes to values taken from random
 \item \textbf{Secs per data set.} Wall-clock seconds spent \emph{inside} the
   planner, summed over the 10 folds: building it (fitting any model,
   growing any tree, scoring any bins) plus making its 1,000 plans. It
-  excludes \slot{Acquire} (except for rnd:binplan2, above) and the
+  excludes \slot{Acquire} (except for rnd:notbad2, above) and the
   \slot{Referee}, which are the same for all. Since there are 1,000
   plans, seconds per data set also equals milliseconds per plan.
 \item \textbf{Interpreter.} Each planner runs as it would be shipped. The
-  pure-Python planners (binplan, alves, XTREE, hybrid, random, SA) run under
+  pure-Python planners (notbad, alves, XTREE, hybrid, random, SA) run under
   PyPy. Those that need numpy, torch or scikit-learn (TabICL, DiCE,
   REVISE, NSGA-III) run under CPython~3.13.
 \item \textbf{Run time.} Seconds per data set, divided by those of
-  rnd:binplan2, so rnd:binplan2 is 1 ($N$k means thousands). Caveat: the runs did several data sets at a
-  time on a 10-core laptop (rnd:binplan2 eight at a time, the others
+  rnd:notbad2, so rnd:notbad2 is 1 ($N$k means thousands). Caveat: the runs did several data sets at a
+  time on a 10-core laptop (rnd:notbad2 eight at a time, the others
   four), so all times carry some load; ratios are good to their order
   of magnitude.
 \item \textbf{@k.} DiCE and REVISE are free to change any number of
@@ -1053,42 +1052,42 @@ random & baseline & --- & Sets $k$ random attributes to values taken from random
 \subsection{Study 2: what Fig.~\ref{fig:planners} says}
 
 \textbf{Cheap is enough.} Rank~1 holds four rows with mean gains
-0.47--0.50: hybrid, TabICL, rnd:binplan2 and acq:binplan2. rnd:binplan2 takes
+0.47--0.50: hybrid, TabICL, rnd:notbad2 and acq:notbad2. rnd:notbad2 takes
 0.04 seconds per data set (0.04\,ms per plan). TabICL gains a little
 more (0.50 against 0.47, ahead on 38 of 60 sets), too little for our
 test to call it a different rank, at about 1,200 times the cost (44~s
 per set). One list of bins, scored by comparing pairs of labels, is as good
 as anything we tried.
 
-\textbf{Clever acquisition does not help.} Binplan's list built from 45
+\textbf{Clever acquisition does not help.} Notbad's list built from 45
 \emph{random} labels gains 0.47, against 0.48 from best/rest labels
 (best/rest is ahead on 29 of 60 sets, behind on 30). The same
 holds for scoring with 1nn in our earlier study, once a leak there is
 fixed: 84.2 with random labels, 84.3 with best/rest. Here, choosing
 which rows to label buys nothing.
 
-\textbf{Fewer changes.} With $k$ of 4 or 8, rnd:binplan2 changes 3.6
+\textbf{Fewer changes.} With $k$ of 4 or 8, rnd:notbad2 changes 3.6
 attributes per row on average, against 5.1 for hybrid, 5.0 for TabICL
 and 4.9 for NSGA-III. A row already inside a bin of the list keeps its value, so
 each row receives only the part of the list it does not yet meet.
 
 \textbf{Searching a guess loses.} SA and NSGA-III rank~2 (gains 0.35 and
-0.31), at 112 and 152 seconds per set, against rnd:binplan2's 0.04. Both
+0.31), at 112 and 152 seconds per set, against rnd:notbad2's 0.04. Both
 search hard against a guess built from the 45 labels (the y of the
 nearest label). Such a guess is only right near the labels; search
 drives plans away from them, into regions the guess knows nothing
 about, and the measured gain falls. Their plans also land further from
-any real row than binplan's (mean distance 0.218 for SA and 0.263
+any real row than notbad's (mean distance 0.218 for SA and 0.263
 for NSGA-III, against 0.208).
 
 \textbf{XTREE alone does little.} XTREE ranks~3 (0.29). It changes only
 the attributes whose tests a row fails on the path to a better leaf,
-about one per plan, and is below rnd:binplan2 on 52 of 60 data sets.
+about one per plan, and is below rnd:notbad2 on 52 of 60 data sets.
 
 \textbf{But XTREE's changes are a good start.} Hybrid makes those
 changes first, then fills up to $k$ from the best labels' centroid. It
 has the highest mean gain in Fig.~\ref{fig:planners} (0.50), is ahead
-of rnd:binplan2 on 35 of 60 sets and behind on 25, and shares rank~1.
+of rnd:notbad2 on 35 of 60 sets and behind on 25, and shares rank~1.
 The price is more changes per row (5.1 against 3.6), about ten times the
 run time (0.41~s per set), and advice that is per-row only: a tree
 path plus a centroid, not one list a manager can read.
@@ -1108,9 +1107,9 @@ it.
 
 \begin{figure*}[!t]
 \centering
-\includegraphics[width=.85\textwidth]{slope_ba.pdf}
+\includegraphics[width=.85\textwidth]{notbad_ba.pdf}
 \caption{Study 2, per data set: mean win of 100 random test rows per
-fold (10 folds), before (grey) and after (green) the rnd:binplan2 list is
+fold (10 folds), before (grey) and after (green) the rnd:notbad2 list is
 applied with the 4/8 rule. Data sets are sorted by gain. All 62 data
 sets.}
 \label{fig:ba}
@@ -1130,6 +1129,45 @@ few dozen labels could not locate a good region, and a handful of bins
 could not describe it. That one short list of bins matches every
 elaborate planner, while search away from the labels loses, says the
 data occupies few regions: the BINGO effect~\cite{ganguly26}.
+
+\subsection{Heuristics for managers}\label{sec:managers}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{notbad_kmax.pdf}
+\caption{Most of the gain comes from the first few changes. Left: the
+rows of Fig.~\ref{fig:ba} (same folds, same test rows, same order and
+scale), with the list cut to at most $k=1,2,3,4$ changes; black is the
+4/8 rule. Right: gain area, the sum over the 62 data sets of (after $-$
+before), as a share of the 4/8 rule's area.}
+\label{fig:kmax}
+\end{figure*}
+
+A manager rarely wants eight changes; they want the one or two that
+matter. Fig.~\ref{fig:kmax} cuts the list short. One change keeps 45\%
+of the 4/8 rule's gain area, two keep 66\%, three keep 80\% and four
+keep 89\%. On 36 of the 57 data sets that gain at all, three changes
+keep at least three quarters of the full gain. So the advice is: start
+at the top of the list, and expect most of the benefit from the first
+three items.
+
+The heuristic is strongest on narrow tables. With fewer than 12
+attributes, two changes keep about three quarters of the gain; with
+more than 24, about a quarter. The clearest exceptions are wide tables
+where the useful bins sit lower in the list: \emph{Telco-Customer-Churn}
+(19 attributes; three changes reach a win of 0.18, the full list 0.87),
+\emph{Life\_Expectancy} (20; 0.21 versus 0.59) and
+\emph{player\_statistics} (26; 0.03 versus 0.38).
+
+We also tried to let notbad pick $k$ per row, from the 45 labels and the
+row alone. The rules tried: stop when the row stops approaching the
+centroid of the best labels (Euclidean or Chebyshev); stop at the knee
+of the cumulative bin scores; stop when the nearest label's $y$ stops
+improving. None beat a fixed cut at the same number of changes: each
+landed on, or below, the curve of Fig.~\ref{fig:kmax}. The trade between
+fewer changes and more gain is a property of the data, so we leave the
+choice of where to stop to the manager, with the 4/8 rule as the
+default.
 
 \subsection{Study 3: one list, two readers}\label{sec:static}
 
@@ -1152,9 +1190,9 @@ Model     | 81+          8 | ..73         -7
           | 79..81       1 | 76..79       -3
 \end{alltt}}
 \vspace{1mm}
-\includegraphics[width=\columnwidth]{slope_map.pdf}
-\caption{Study 3: binplan's list, two ways, from one fold (45 random
-labels). \textbf{Top:} the text report that \texttt{binplan.py} prints,
+\includegraphics[width=\columnwidth]{notbad_map.pdf}
+\caption{Study 3: notbad's list, two ways, from one fold (45 random
+labels). \textbf{Top:} the text report that \texttt{notbad.py} prints,
 here for \emph{auto93}. Per attribute, best first: the bins to
 \emph{want} (score above zero) and to \emph{avoid} (below zero), named
 by their edges; scores run from $-100$ to 100. \textbf{Bottom:} the
@@ -1170,7 +1208,7 @@ same bin (numbers: the same quintile) was picked.}
 
 \begin{figure}[!htbp]
 \centering
-\includegraphics[width=\columnwidth]{slope_stab.pdf}
+\includegraphics[width=\columnwidth]{notbad_stab.pdf}
 \caption{Study 3: how stable the list is. For each data set (sorted by
 the solid line), the $k$ bins with the highest mean score over the 10
 folds. Solid: their mean score. Dashed: the standard deviation of their
@@ -1246,69 +1284,69 @@ results suggest that, for this kind of data, much of that tailoring
 comes free from a good guideline applied only where a case violates it:
 one list, each row taking only the part it lacks.
 
-\subsection{Binplan versus alves}\label{sec:alves}
+\subsection{Notbad versus alves}\label{sec:alves}
 
-Binplan and alves (\S\ref{sec:algs}) are close in
-Fig.~\ref{fig:planners}: 0.47 and 0.45, with binplan ahead on 34 of 60
+Notbad and alves (\S\ref{sec:algs}) are close in
+Fig.~\ref{fig:planners}: 0.47 and 0.45, with notbad ahead on 34 of 60
 data sets. The figure's ranking puts alves at the top of rank~2, but
 compared directly our test cannot separate the two. So we do not claim
-that binplan gains much more. The case for binplan is about the shape of its
+that notbad gains much more. The case for notbad is about the shape of its
 advice, not its size.
 
 \textbf{Both build one model per data set.} Alves notes, for each
-attribute, the range that the best six labels span; binplan scores bins
+attribute, the range that the best six labels span; notbad scores bins
 by comparing best and rest labels. Each is built once per fold, from
 the 45 labels, and used for every test row.
 
 \textbf{They differ in where priorities come from.} Alves ranks
 attributes \emph{per row}: the $k$ attributes that this row is furthest
-outside of. Binplan ranks them \emph{once, for the data set}: one
-ordered list, each row skipping the items it already meets. So binplan's
+outside of. Notbad ranks them \emph{once, for the data set}: one
+ordered list, each row skipping the items it already meets. So notbad's
 advice can be stated without looking at any particular row (``change
 these, in this order''), and alves's cannot. A manager who can afford
-only a few changes gets, from binplan, the few that matter most across
+only a few changes gets, from notbad, the few that matter most across
 the whole data set.
 
 \textbf{Alves asks for fewer changes, for a reason.} Alves changes 3.2
-attributes per row, binplan 3.6. The range of six best labels is often
+attributes per row, notbad 3.6. The range of six best labels is often
 wide, so many rows already sit inside it and alves leaves them alone.
 The price is precision: ``anywhere between the least and greatest of
 six good rows'' is looser advice than one bin of five, and one unusual
 row among the six can stretch a range a long way.
 
 \textbf{Alves never looks at the rest.} A range held by good rows may
-also be held by most bad ones; alves cannot tell. Binplan's scores come
+also be held by most bad ones; alves cannot tell. Notbad's scores come
 from best/rest pairs, so a bin shared by both cancels to zero and
 never enters the list. Alves could be extended the same way, by
 subtracting the rest's ranges from the best's to leave only the values
-that separate them. That extension would move it towards binplan's
+that separate them. That extension would move it towards notbad's
 contrast of best and rest, with ranges in place of scored bins.
 
-In short: on gain they tie; binplan is preferred because it yields one
+In short: on gain they tie; notbad is preferred because it yields one
 scored, ordered policy per data set, which serves the manager and each
 row alike.
 
 \subsection{Does reward help? Reinforcement learning}\label{sec:rl}
 
 Fig.~\ref{fig:planners} sets the reinforcement learner against
-binplan. Its CFRL rows come from a separate run: the same folds, $k$,
+notbad. Its CFRL rows come from a separate run: the same folds, $k$,
 referee and score as the other planners, but different random draws
 of labels, test rows and referee neighbours, and labels always chosen
 at random. Our rank test compares each planner's spread of per-data-set
 gains, not paired values, so CFRL at 45 labels is ranked with the rest
 (adding it moves no other planner's rank). As a check on the two runs,
-rnd:binplan2 gains 0.47 in the main run and 0.48 on the same 60 data
+rnd:notbad2 gains 0.47 in the main run and 0.48 on the same 60 data
 sets in the separate one. The rows below the line, at 500 and 1,000
 labels, cover only 12 data sets and are not ranked.
 
 With 45 labels, CFRL ranks third (0.30; capped at $k$ changes, 0.28),
-against binplan2's 0.48 in the same run; binplan2 is ahead of CFRL@k
+against notbad2's 0.48 in the same run; notbad2 is ahead of CFRL@k
 on 51 of these 60 data sets (a sign test, paired within that run, gives
 $p<0.001$). Uncapped, CFRL changes more attributes (6.9 per row,
 against 3.7), and it takes about 1,100 seconds per data set.
 
 More labels do not close the gap. On 12 data sets, CFRL gains 0.26 at
-both 500 and 1,000 labels, while binplan2 gains 0.46 and 0.45. (For
+both 500 and 1,000 labels, while notbad2 gains 0.46 and 0.45. (For
 nine of these tables, 1,000 labels is every training row; for five, so
 is 500.) Two exceptions are worth noting: CFRL is ahead on
 \emph{nasa93dem} at every budget, and on \emph{Life\_Expectancy} at 45
@@ -1322,7 +1360,7 @@ and stopping just across it often lands on the wrong side.
 
 \subsection{Does the contrast matter?}\label{sec:contrast}
 
-Binplan uses the contrast between best and rest twice. In the goals:
+Notbad uses the contrast between best and rest twice. In the goals:
 a best row counts for more the further its d2h sits below the mean of
 rest. In the attributes: every rest row marks down the bins it sits
 in. To see what each use adds, we ran three versions that differ only
@@ -1330,8 +1368,8 @@ in how bins are scored (Table~\ref{tab:sides}); the random labels, the
 bins, the list and $k$ are the same.
 
 \begin{table}[!t]
-\caption{Binplan with less contrast. 62 data sets, 100 test rows per
-fold, 10 folds. \textbf{Ahead}: data sets where binplan2 gains more.}
+\caption{Notbad with less contrast. 62 data sets, 100 test rows per
+fold, 10 folds. \textbf{Ahead}: data sets where notbad2 gains more.}
 \label{tab:sides}
 \centering\scriptsize
 \setlength\tabcolsep{3pt}
@@ -1339,11 +1377,11 @@ fold, 10 folds. \textbf{Ahead}: data sets where binplan2 gains more.}
 \toprule
  & bins scored by & rank & gain & changes & ahead\\
 \midrule
-binplan0 & number of best rows in the bin & 2 & 0.35 & 2.3 & 50\\
-binplan1 & best rows, weighted by how far each beats the mean of rest &
+notbad0 & number of best rows in the bin & 2 & 0.35 & 2.3 & 50\\
+notbad1 & best rows, weighted by how far each beats the mean of rest &
 2 & 0.37 & 2.4 & 46\\
-binplan2 & binplan1, minus rest rows weighted by how far each trails the
-mean of best (the binplan of this paper) & 1 & 0.46 & 3.6 & \\
+notbad2 & notbad1, minus rest rows weighted by how far each trails the
+mean of best (the notbad of this paper) & 1 & 0.46 & 3.6 & \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -1352,10 +1390,10 @@ The second use is the one that matters. Weighting the best rows by
 their lead over rest adds little (0.35 to 0.37, the same rank).
 Subtracting the rest rows lifts the gain to 0.46 and is ahead on 46 of
 62 data sets (a sign test gives $p<0.001$). Our rank test, which
-ignores that pairing, agrees but less firmly: it puts binplan2 in a
+ignores that pairing, agrees but less firmly: it puts notbad2 in a
 different rank on these 62 data sets and in Fig.~\ref{fig:planners},
 though a direct two-sample comparison on that figure's 60 data sets
-alone does not separate binplan1 from binplan2. The count of changes suggests why. Without
+alone does not separate notbad1 from notbad2. The count of changes suggests why. Without
 the rest rows, a bin that most rows share, good and bad alike, scores
 high and enters the list; test rows are already in it, so the advice
 changes little (2.4 attributes per row, against 3.6) and gains little.
@@ -1395,14 +1433,14 @@ following combinations:
   neural classifier.
 \item \kw{Symbolic search over an instance-based guess.} SA and NSGA-III
   search, guided by the nearest labelled row.
-\item \kw{Purely symbolic.} Binplan (\S\ref{sec:algs}) fits no
+\item \kw{Purely symbolic.} Notbad (\S\ref{sec:algs}) fits no
   model at all.
 \end{itemize}
 
 One reason not to take the neural route is cost. As shown here, the
 top-ranked answers to ``what if'' queries (what should this project
 change, and to what?) can be computed with very fast symbolic methods:
-binplan plans a row in a fraction of a millisecond, with no model
+notbad plans a row in a fraction of a millisecond, with no model
 and no training, while the best neural combination (TabICL) only ties
 it, at over a thousand times the cost (Fig.~\ref{fig:planners}). We
 attribute this to the BINGO effect (\S\ref{sec:bingo}). When the data
@@ -1416,7 +1454,7 @@ TabICL) charge for every query.
 %----------------------------------------------------------------------
 \section{Open Issues}\label{sec:open}
 
-\textbf{Stability across data sets.} Within one data set, binplan's list
+\textbf{Stability across data sets.} Within one data set, notbad's list
 is mostly stable: in 53 of 62 data sets, the top bins' scores vary
 across folds by less than their mean (Fig.~\ref{fig:stab}). So for any
 particular set of project data, 45 labels are enough to build a model

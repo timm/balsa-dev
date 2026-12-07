@@ -1,12 +1,12 @@
 #!/usr/bin/env -S python3 -B
 # vim: set ts=2 sw=2 sts=2 et cc=75:
 """
-binplan: planning with bins. Label a few rows; score each attribute's
+notbad: planning with bins. Label a few rows; score each attribute's
 bins by best/rest pairs; plan a row by moving it into the top bins.
 (c) 2026 Tim Menzies <timm@ieee.org>, MIT license
 
-usage: ./binplan.py [--key value ...] [--demo | --map]
-  e.g. ./binplan.py --file data.csv --map
+usage: ./notbad.py [--key value ...] [--demo | --map]
+  e.g. ./notbad.py --file data.csv --map
 Options: see about.py.
 """
 import sys
@@ -14,7 +14,7 @@ from bisect import bisect_left, bisect_right
 from random import sample, seed
 from data import *
 
-def k4or8(data): return 4 if len(data.x) <= 11 else 8  # see slope_knee
+def k4or8(data): return 4 if len(data.x) <= 11 else 8  # see notbad_knee
 
 # Bins: per Num, equal-frequency cuts. A bin is named by its least value.
 def borders(data, rows=None):          # num col.at -> (cuts, bin lows)
@@ -72,7 +72,7 @@ def advise(data, row, ps, j, cuts):
     if binof(data.cols[at], new[at], cuts) not in done[at]: new[at] = v
   return new
 
-def binplan(data, lab, n=None):        # labels -> the list and its bins
+def notbad(data, lab, n=None):        # labels -> the list and its bins
   cuts = borders(data, lab.rows)       # cuts from the labels only
   d = pairmap(data, lab, cuts)
   return Box(cuts=cuts, scores=d, picks=picks(data, d, n))
@@ -115,7 +115,7 @@ def setup():                           # one split; the list from 45 labels
   rows = sample(data.rows, len(data.rows))
   train, test = rows[::2], rows[1::2]
   k = the.k or k4or8(data)
-  bp = binplan(data, clone(data, sample(train, the.labels), Labels), k)
+  bp = notbad(data, clone(data, sample(train, the.labels), Labels), k)
   return data, test, k, bp
 
 def eg_map():                          # just the map

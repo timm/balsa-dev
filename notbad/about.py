@@ -1,13 +1,13 @@
 #!/usr/bin/env -S python3 -B
 # vim: set ts=2 sw=2 sts=2 et cc=75:
 """
-binplan: planning with bins. Label a few rows; score each attribute's
+notbad: planning with bins. Label a few rows; score each attribute's
 bins by best/rest pairs; plan a row by moving it into the top bins.
 (c) 2026 Tim Menzies <timm@ieee.org>, MIT license
 
-usage: ./binplan.py [--key value ...] [--demo | --map]
-         e.g. ./binplan.py --file data.csv --map
-       ./binplan_eg.py [--key value ...] [--name ...]
+usage: ./notbad.py [--key value ...] [--demo | --map]
+         e.g. ./notbad.py --file data.csv --map
+       ./notbad_eg.py [--key value ...] [--name ...]
   --key value sets the.key; --name runs test_name() or eg_name().
 
 Options, data (data.py):
@@ -15,7 +15,7 @@ Options, data (data.py):
   p=2               Minkowski exponent for distance
   file=~/gits/moot/optimize/misc/auto93.csv
 
-Options, binplan (binplan.py):
+Options, notbad (notbad.py):
   labels=45         rows to label
   bins=5            bins per numeric column (equal frequency)
   k=0               items of the list to apply (0 = 4 or 8, by #x)

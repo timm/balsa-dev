@@ -1,10 +1,10 @@
 #!/usr/bin/env -S python3 -B
 # vim: set ts=2 sw=2 sts=2 et cc=75:
 """
-binplan_eg: experiments, baselines (XTREE, ...) and tests for the
-binplan paper. data.py: columns, tables, labels. slope.py: acquire,
-other planners, stats. binplan.py: the method itself.
-usage: ./binplan_eg.py [--key value ...] [--name ...]
+notbad_eg: experiments, baselines (XTREE, ...) and tests for the
+notbad paper. data.py: columns, tables, labels. slope.py: acquire,
+other planners, stats. notbad.py: the method itself.
+usage: ./notbad_eg.py [--key value ...] [--name ...]
   --name runs test_name(); --key value sets the.key; --all runs all.
 (c) 2026 Tim Menzies <timm@ieee.org>, MIT license
 """
@@ -13,7 +13,7 @@ from time import perf_counter as time
 from math import exp
 from random import choice, random, sample, seed
 from slope import *
-from binplan import *
+from notbad import *
 
 # xtree: XTREE-lite, with the sub and cuts it adds to Num and Sym
 # (named sub4Num etc.; methods() attaches them)
@@ -728,19 +728,19 @@ def eg_dosep(reps=5, n=100):           # one set: gain from top j picks
   print(json.dumps(dict(set="/".join(the.file.split("/")[-2:])[:-4],
                         folds=folds)), flush=True)
 
-def binplanner(data, lab, n=None):     # binplan as (row, k) -> row
-  bp = binplan(data, lab, n)
+def notbadner(data, lab, n=None):     # notbad as (row, k) -> row
+  bp = notbad(data, lab, n)
   return lambda row, k: plan(data, bp, row, k)
 
-def rndbinplan(data, lab):             # binplan, from random labels
+def rndnotbad(data, lab):             # notbad, from random labels
   rnd = acquireRand(data, lab.train); rnd.train = lab.train
-  return binplanner(data, rnd)
+  return notbadner(data, rnd)
 
-# Ablation: how much contrast does binplan need? Same random labels,
+# Ablation: how much contrast does notbad need? Same random labels,
 # bins, list and k; only the bin scores change.
 #   0: count the best rows in a bin                  (no contrast)
 #   1: best rows, each weighed by mean(rest) - d2h   (contrast in y)
-#   2: 1, minus rest rows weighed by d2h - mean(best) (binplan as it is)
+#   2: 1, minus rest rows weighed by d2h - mean(best) (notbad as it is)
 def sidemap(data, lab, cuts, sides):   # col.at -> {bin: score}
   best, rest = bestRest(lab)
   mu = lambda rows: sum(map(lab.d2h, rows)) / len(rows)
@@ -763,27 +763,27 @@ def sided(sides):                      # planner maker for one ablation arm
     return lambda row, k: advise(data, row, ps, k, cuts)
   return mk
 
-def eg_sideline():                     # one set: binplan with 0, 1, 2 sides
+def eg_sideline():                     # one set: notbad with 0, 1, 2 sides
   data = Tbl(csv(the.file))
-  res = shootout(data, {f"rnd:binplan{j}": (sided(j), k4or8)
+  res = shootout(data, {f"rnd:notbad{j}": (sided(j), k4or8)
                         for j in (0, 1, 2)})
   name = "/".join(the.file.split("/")[-2:])[:-4]
   print(name, len(data.x), *[f"{p}:{g:.4f}:{k:.2f}:{d:.4f}:{t:.3f}"
         for p, (g, k, d, t) in res.items()], flush=True)
 
-def eg_binplanline():                  # one set: nudge vs pair lists
+def eg_notbadline():                  # one set: nudge vs pair lists
   data = Tbl(csv(the.file))
   res = shootout(data, {"nudge": (topk, k4or8),
-                        "acq:binplan": (binplanner, k4or8),
-                        "rnd:binplan": (rndbinplan, k4or8)})
+                        "acq:notbad": (notbadner, k4or8),
+                        "rnd:notbad": (rndnotbad, k4or8)})
   name = "/".join(the.file.split("/")[-2:])[:-4]
   print(name, len(data.x), *[f"{p}:{g:.4f}:{k:.2f}:{d:.4f}:{t:.3f}"
         for p, (g, k, d, t) in res.items()], flush=True)
 
 def eg_allline():                      # one set: cheap planners, all rows
   CHEAP = {"nudge": (topk, k4or8), "rnd:nudge": (rndnudge, k4or8),
-           "rnd:static": (rndstatic, k4or8), "acq:binplan": (binplanner, k4or8),
-           "rnd:binplan": (rndbinplan, k4or8), "nbn": (nbn, k4or8),
+           "rnd:static": (rndstatic, k4or8), "acq:notbad": (notbadner, k4or8),
+           "rnd:notbad": (rndnotbad, k4or8), "nbn": (nbn, k4or8),
            "alves": (alves, k4or8), "xtree": (xtree, lambda d: len(d.x)),
            "random": (randk, k4or8), "hybrid": (hybrid, k4or8)}
   data = Tbl(csv(the.file))
@@ -799,7 +799,7 @@ def eg_doseline():                     # one set: rnd:pairs, all test rows
   for f, (train, test) in enumerate(xval(data.rows)):
     seed(the.seed + f)
     lab = acquireRand(data, train); lab.train = train
-    plan = rndbinplan(data, lab)
+    plan = rndnotbad(data, lab)
     for r in test:
       near = [t for t in sample(test, min(the.near, len(test))) if t is not r]
       w0 = data.win(data.disty(data.nearest(near, r)))
@@ -820,7 +820,7 @@ def eg_kneepline(n=50):                # one set: rnd:pairs, j picks, worse
   folds = list(xval(data.rows))
   for f, (train, test) in enumerate(folds):
     seed(the.seed + f)
-    plan = binplanner(data, acquireRand(data, train), max(KS))
+    plan = notbadner(data, acquireRand(data, train), max(KS))
     worse = sorted(test, key=data.disty)[len(test) // 2:]
     rs = sample(worse, min(n, len(worse)))
     for r in rs:
@@ -834,12 +834,130 @@ def eg_baline(n=100):                  # one set: rnd:pairs, mean win of
   data = Tbl(csv(the.file)); b = a = m = 0   # 100 test rows, before/after
   for f, (train, test) in enumerate(xval(data.rows)):
     seed(the.seed + f)
-    plan = binplanner(data, acquireRand(data, train))
+    plan = notbadner(data, acquireRand(data, train))
     for r in sample(test, min(n, len(test))):
       ref = referee(data, test, r)
       b += data.win(ref(r)); a += data.win(ref(plan(r, k4or8(data)))); m += 1
   name = "/".join(the.file.split("/")[-2:])[:-4]
   print(name, len(data.x), "%.4f %.4f" % (b / m, a / m), flush=True)
+
+# Stop rules: how many of the list's changes to keep, from the row and
+# the 45 labels only. Score each j-change plan by: cen = distx to the
+# best rows' mid; nnb / nna = d2h of the nearest best / any label. Then
+# "first": stop at the first change that does not lower the score
+# (changes that leave the row as is are skipped); "min": keep the j
+# with the lowest score (ties: fewest changes).
+def stopk(data, row, ps, cuts, score, how):
+  news = [advise(data, row, ps, j, cuts) for j in range(len(ps) + 1)]
+  d = [score(new) for new in news]
+  if how == "min": return min(range(len(d)), key=lambda j: (d[j], j))
+  if how[0] == "e":                    # e.g. "e10": first j with 90% of
+    eps, lo = int(how[1:]) / 100, min(d)  # the best possible drop
+    return next(j for j in range(len(d)) if d[0] - d[j] >= (1 - eps) * (d[0] - lo))
+  for j in range(1, len(d)):
+    if news[j] != news[j - 1] and d[j] >= d[j - 1]: return j - 1
+  return len(ps)
+
+def massk(data, row, ps, cuts, eps, how):  # stop by the list's scores
+  xs, j, new = [], 0, row             # x of each change that moves the row
+  for j in range(1, len(ps) + 1):
+    nxt = advise(data, row, ps, j, cuts)
+    xs.append(ps[j - 1][2] if nxt != new else 0); new = nxt
+  if how == "mass":                    # first j holding (1-eps) of the mass
+    tot, c = sum(xs), 0
+    for j, x in enumerate(xs, 1):
+      c += x
+      if c >= (1 - eps) * tot: return j
+    return 0
+  js = [j for j, x in enumerate(xs, 1) if x]  # changes that move the row
+  ys = [xs[j - 1] for j in js]
+  if not js: return 0
+  if how == "gap":                     # stop before the biggest fall
+    if len(ys) == 1: return js[0]
+    i = max(range(len(ys) - 1), key=lambda i: ys[i] - ys[i + 1])
+    return js[i]
+  if how == "chord":                   # elbow of the cumulative mass
+    cum = [sum(ys[:i + 1]) for i in range(len(ys))]
+    n, top = len(cum), cum[-1] or 1
+    far = lambda i: (cum[i] / top) - (i + 1) / n   # above the chord
+    return js[max(range(n), key=far)]
+  if how == "eff":                     # most score per distance moved
+    eff = lambda i: sum(ys[:i + 1]) / (data.distx(row,
+                    advise(data, row, ps, js[i], cuts)) + 1E-9)
+    return js[max(range(len(js)), key=eff)]
+  top = max(xs, default=0)             # "ratio": stop at a change < eps*top
+  for j, x in enumerate(xs, 1):
+    if x and x < eps * top: return j - 1
+  return len(xs)
+
+def kneedle(xs, ys):                   # index furthest above the chord
+  sx = lambda v, vs: (v - vs[0]) / ((vs[-1] - vs[0]) or 1)
+  return max(range(len(xs)), key=lambda i: (sx(ys[i], ys) - sx(xs[i], xs), -i))
+
+def kneek(data, lab, row, bp, yhow, xhow):  # knee on the 4-or-8 list
+  ps, cuts = bp.picks, bp.cuts
+  news, ws, x = [row], [0], 0
+  for j in range(1, len(ps) + 1):
+    new = advise(data, row, ps, j, cuts)
+    if new != news[-1]: news.append(new); ws.append(ws[-1] + ps[j - 1][2])
+  if len(news) == 1: return row
+  if yhow == "mass": ys = ws
+  else:                                # predicted: -mean d2h, 3 nearest
+    near = lambda r: sorted(lab.rows, key=lambda l: data.distx(r, l))[:3]
+    ys = [-sum(map(lab.d2h, near(r))) / 3 for r in news]
+  xs = (list(range(len(news))) if xhow == "k"
+        else [data.distx(row, r) for r in news])
+  return news[kneedle(xs, ys)]
+
+def eg_stopline(n=100):                # one set: baline's rows, win after
+  data = Tbl(csv(the.file)); m = 0     # k=1..4, k4or8, and stop rules
+  names = [f"{s}_{h}" for s in ("cen", "nna") for h in ("first", "min")]
+  names += ["all_first", "all_min"]    # cen, on the uncapped list
+  names += [f"all_e{e}" for e in (5, 10, 20, 30)]
+  names += ["bob_min", "bob_e20"]
+  mass = [f"{h}{e}" for h in ("mass", "ratio") for e in (20, 30, 50)]
+  mass += ["gap0", "chord0", "eff0"]
+  knees = [f"knee_{y}_{x}" for y in ("mass", "pred") for x in ("k", "dx")]
+  names += ["chb_min", "chb_first"]
+  fix = (6, 8, 11, 15)                 # fixed caps, on the uncapped list
+  w = dict(before=0, **{f"k{k}": 0 for k in (1, 2, 3, 4)}, k48=0,
+           **{s: 0 for s in names + mass + knees},
+           **{f"f{k}": 0 for k in fix})
+  ks = {s: 0 for s in names + mass + knees}
+  for f, (train, test) in enumerate(xval(data.rows)):
+    seed(the.seed + f)
+    lab = acquireRand(data, train); bp = notbad(data, lab)
+    bpall = notbad(data, lab, 10 ** 6)  # every bin scoring > 0
+    best = bestRest(lab)[0]; mid = mids(data, best)
+    sc = dict(cen=lambda r: data.distx(r, mid),
+              nnb=lambda r: lab.d2h(data.nearest(best, r)),
+              nna=lambda r: lab.d2h(data.nearest(lab.rows, r)))
+    sc["all"] = sc["cen"]
+    bob = min(lab.rows, key=lab.d2h)   # best of best
+    sc["bob"] = lambda r: data.distx(r, bob)
+    sc["chb"] = lambda r: max(c.distx(r[c.at], mid[c.at]) for c in data.x)
+    for r in sample(test, min(n, len(test))):
+      ref = referee(data, test, r); m += 1
+      win = lambda k: data.win(ref(plan(data, bp, r, k)))
+      w["before"] += win(0); w["k48"] += win(k4or8(data))
+      for k in (1, 2, 3, 4): w[f"k{k}"] += win(min(k, len(data.x)))
+      for s in names:
+        b = bpall if s[:3] in ("all", "bob", "chb") else bp
+        k = stopk(data, r, b.picks, b.cuts, sc[s[:3]], s[4:])
+        w[s] += data.win(ref(plan(data, b, r, k))); ks[s] += k
+      for k in fix: w[f"f{k}"] += data.win(ref(plan(data, bpall, r, k)))
+      for s in knees:
+        _, yh, xh = s.split("_")
+        new = kneek(data, lab, r, bp, yh, xh)
+        w[s] += data.win(ref(new))
+        ks[s] += sum(a != b for a, b in zip(new, r))
+      for s in mass:
+        h = s.rstrip("0123456789")
+        k = massk(data, r, bpall.picks, bpall.cuts, int(s[len(h):]) / 100, h)
+        w[s] += data.win(ref(plan(data, bpall, r, k))); ks[s] += k
+  name = "/".join(the.file.split("/")[-2:])[:-4]
+  print(name, len(data.x), *[f"{s}:{v / m:.4f}" for s, v in w.items()],
+        *[f"k_{s}:{v / m:.2f}" for s, v in ks.items()], flush=True)
 
 def eg_mapp():                         # 4 sets: pair map, fold 0 + 10-fold
   import json                          # cuts from each fold's 45 labels
@@ -955,7 +1073,7 @@ CF = {"revise": (revise, k4or8),
 # Label sweep: every planner gets the.labels random labels (same ones).
 def sweepline(planners):
   data = Tbl(csv(the.file))
-  res = shootout(data, {"binplan2": (binplanner, k4or8), **planners},
+  res = shootout(data, {"notbad2": (notbadner, k4or8), **planners},
                  labels=the.labels)
   name = "/".join(the.file.split("/")[-2:])[:-4]
   print(name, len(data.x), the.labels, *[
@@ -1014,12 +1132,13 @@ def par(flag, jobs=4, extra=[], cap=1800):  # 62 sets, jobs at once
 def eg_taball(): par("--cfline")       # TabICL, DiCE, REVISE (CPython)
 def eg_nsall():  par("--nsline")       # NSGA-III (CPython)
 def eg_pyall():  par("--shline")       # PLANNERS incl. SA (PyPy)
-def eg_binplanall(): par("--binplanline", 8) # nudge vs binplan (PyPy)
+def eg_notbadall(): par("--notbadline", 8) # nudge vs notbad (PyPy)
 def eg_allall():  par("--allline", 8)   # cheap planners, all rows (PyPy)
 def eg_doseall(): par("--doseline", 8)  # rnd:pairs dose, all rows (PyPy)
 def eg_kneepall(): par("--kneepline", 8) # rnd:pairs knee, 62 sets (PyPy)
 def eg_baall():   par("--baline", 8)    # rnd:pairs before/after (PyPy)
 def eg_sideall(): par("--sideline", 8)  # contrast ablation (PyPy)
+def eg_stopall(): par("--stopline", 8)  # k=1..4 and stop rules (PyPy)
 
 def cli(args):
   while args:
@@ -1130,8 +1249,8 @@ def test_noleak():                     # method code: y via Labels only
   for f in (acquireRand, acquireBestRest, nn, best, toward, topk, nbn,
             xtree, planner, mutate, alves, randk, tabicl, xk, hybrid,
             spec, _revise, _dice, _cfrl, shared, sa, nsga3, rndnudge,
-            explain, static, rndstatic, bootmap, onemap, pairmap, picks, advise, binplan,
-            plan, binplanner, rndbinplan, sidemap, sided):
+            explain, static, rndstatic, bootmap, onemap, pairmap, picks, advise, notbad,
+            plan, notbadner, rndnotbad, sidemap, sided):
     assert "disty" not in inspect.getsource(f), f.__name__
   data = Tbl(csv(the.file))
   lab, caught = clone(data, data.rows[:10], Labels), False

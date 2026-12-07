@@ -1,13 +1,13 @@
-# binplan: planning with bins. data.py (columns, tables, labels),
-# binplan.py (the method + a demo), slope.py (acquire, other planners,
-# stats) and binplan_eg.py (experiments, baselines, tests).
+# notbad: planning with bins. data.py (columns, tables, labels),
+# notbad.py (the method + a demo), slope.py (acquire, other planners,
+# stats) and notbad_eg.py (experiments, baselines, tests).
 # Long payloads live at the end as comment blocks #<name> ... ;
 # make greps its own source to build them (see mark). Inside a
 # block, {Tmp} and {Here} are filled in by sed at extraction time.
 SHELL := bash
 .SILENT:
 
-Tmp  ?= $(HOME)/tmp/binplan
+Tmp  ?= $(HOME)/tmp/notbad
 Here := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 Moot ?= $(HOME)/gits/moot
 File ?= $(Moot)/optimize/misc/auto93.csv
@@ -23,20 +23,20 @@ msg ?= saving
 push: ## git add this dir, commit (msg="..."), push
 	git add . && { git commit -m "$(msg)" || true; } && git push
 
-demo: ## binplan on File=x.csv: the list, then win before and after
-	cd $(Here) && $(PY) binplan.py --file $(File)
+demo: ## notbad on File=x.csv: the list, then win before and after
+	cd $(Here) && $(PY) notbad.py --file $(File)
 
-map: ## binplan's map for File=x.csv: per attribute, want and avoid
-	cd $(Here) && $(PY) binplan.py --file $(File) --map
+map: ## notbad's map for File=x.csv: per attribute, want and avoid
+	cd $(Here) && $(PY) notbad.py --file $(File) --map
 
-test: ## every test in binplan_eg.py
-	cd $(Here) && $(PY) binplan_eg.py --all
+test: ## every test in notbad_eg.py
+	cd $(Here) && $(PY) notbad_eg.py --all
 
-pdf: ## binplan.tex -> binplan.pdf (figures are one folder up)
+pdf: ## notbad.tex -> notbad.pdf
 	cd $(Here) && mkdir -p $(Tmp)/tex && for i in 1 2 3; do \
 	  pdflatex -interaction=nonstopmode -output-directory $(Tmp)/tex \
-	    binplan.tex > /dev/null; done; cp $(Tmp)/tex/binplan.pdf .
-	echo $(Here)/binplan.pdf
+	    notbad.tex > /dev/null; done; cp $(Tmp)/tex/notbad.pdf .
+	echo $(Here)/notbad.pdf
 
 sh: $(Tmp)/bashrc $(Tmp)/nvim.lua ## bash with our prompt; vi = clean nvim
 	bash --rcfile $(Tmp)/bashrc -i
