@@ -20,6 +20,17 @@ def methods(g, rx=r"([a-z]\w*)4([A-Z]\w*)$"):  # sub4Num -> Num.sub
 
 # columns ---------------------------------------------------------------
 # Upper = Num, else Sym. Ends: + - goal, ! class, X skip. ? = unknown.
+class Sym(Box):
+  def __init__(i, txt=" ", at=0): i.at, i.txt, i.n, i.has = at,txt,0,{}
+  def add(i, v):
+    if v != "?": i.n += 1; i.has[v] = 1 + i.has.get(v, 0)
+    return v
+  def mid(i): return max(i.has, key=i.has.get) if i.has else "?"
+  def div(i):                          # entropy
+    return -sum(c/i.n * log(c/i.n, 2) for c in i.has.values() if c>0)
+  def norm(i, v): return v
+  def distx(i, a, b): return 1 if a == b == "?" else a != b
+
 class Num(Box):
   def __init__(i, txt=" ", at=0):
     i.at, i.txt, i.n, i.mu, i.m2, i.lo, i.hi = at,txt,0,0,0,inf,-inf
@@ -42,17 +53,6 @@ class Num(Box):
     a = a if a != "?" else b < .5
     b = b if b != "?" else a < .5
     return abs(a - b)
-
-class Sym(Box):
-  def __init__(i, txt=" ", at=0): i.at, i.txt, i.n, i.has = at,txt,0,{}
-  def add(i, v):
-    if v != "?": i.n += 1; i.has[v] = 1 + i.has.get(v, 0)
-    return v
-  def mid(i): return max(i.has, key=i.has.get) if i.has else "?"
-  def div(i):                          # entropy
-    return -sum(c/i.n * log(c/i.n, 2) for c in i.has.values() if c>0)
-  def norm(i, v): return v
-  def distx(i, a, b): return 1 if a == b == "?" else a != b
 
 # tables ----------------------------------------------------------------
 class Tbl(Box):

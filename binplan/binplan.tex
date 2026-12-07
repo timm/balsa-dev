@@ -1,6 +1,6 @@
 \documentclass[conference]{IEEEtran}
 \usepackage[table]{xcolor}
-\usepackage{alltt,booktabs,amsmath,graphicx,array}
+\usepackage{alltt,booktabs,amsmath,amssymb,graphicx,array}
 \graphicspath{{../}}               % figures live one folder up
 \newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
 \usepackage{url}
@@ -35,14 +35,12 @@ values are cheap to see. The y values are not: each one means running a
 test suite, deploying a system, or asking an expert. So a planner must
 work from a few dozen \kw{labels}.
 
-Planning is a kind of \kw{optimization}, which differs from two more
-familiar tasks. \kw{Classification} predicts one symbolic goal (will
-this module have a defect?). \kw{Regression} predicts one numeric goal
-(how many hours will this take?). Optimization does not predict: it
-seeks the best rows, judged on one or more numeric goals. For a
-business this is the more interesting task, since real decisions trade
-off competing goals: faster \emph{and} cheaper, more features
-\emph{and} fewer defects.
+Planning is not prediction. Classification and regression predict a
+goal; optimization picks the best option; planning asks what an
+existing option should change (\S\ref{sec:tasks} defines all four).
+For a business, optimization and planning are the more interesting
+tasks, since real decisions trade off competing goals: faster
+\emph{and} cheaper, more features \emph{and} fewer defects.
 
 To that definition we add a shortage of labels. If the goal values of
 every row were known, optimization would be a lookup: sort the rows and
@@ -115,7 +113,7 @@ improve a row, move it into the first 4 (or, in wide tables, 8) bins of
 the list that it is not already in. There is no model, no search and no
 tuning; the code is about 30 lines (\S\ref{sec:algs}).
 
-We compared it with fourteen other planner variants on optimization
+We compared it with sixteen other planner variants on optimization
 tasks from the MOOT repository~\cite{moot26} (62 tasks; 60 in the main
 comparison), every planner given 45 labels and scored the same way
 (\S\ref{sec:big}). The BINGO assumption held
@@ -127,8 +125,12 @@ comparison), every planner given 45 labels and scored the same way
 \item Second rank: alves, simulated annealing, NSGA-III, and binplan
   with one or both of its contrasts removed. The two searchers take
   thousands of times as long.
-\item XTREE and DiCE rank third and REVISE fifth, below a planner that
-  copies values at random.
+\item A reinforcement learner (CFRL), XTREE and DiCE rank third, and
+  REVISE fifth, below a planner that copies values at random.
+\item A reinforcement learner (CFRL) is below rnd:binplan2 on 51 of 60
+  data sets, at over ten thousand times the cost, and giving it 500 or
+  1,000 labels does not close the gap (Fig.~\ref{fig:planners},
+  \S\ref{sec:rl}).
 \end{itemize}
 The same list serves two readers. For a manager it is population-level
 advice: one short map of what good projects look like
@@ -172,9 +174,37 @@ without its leak.}
 \begin{tabular}{L{.13\textwidth}L{.21\textwidth}L{.29\textwidth}L{.29\textwidth}}
 \textbf{Method} & \textbf{Built for data where\ldots} &
 \textbf{What we observe} & \textbf{What we conclude}\\
-\midrule
-\multicolumn{4}{@{}l}{\textbf{Contrast, landing at a destination}}\\
+\rowcolor{black}
+\multicolumn{4}{l}{\textcolor{white}{\textbf{Attention methods}}}\\
 \rowcolor{gray!20}
+Foundation models (TabICL) &
+\kw{priors from millions of other tables} are needed to read this
+one. &
+Planning: tabicl $\approx$ binplan, at about 1,200 times the cost.\newline
+Scoring: tabicl $>$ 1nn, at 80--175 times the cost. &
+Priors help scoring but not planning. They matter only where that
+cost is acceptable.\\
+\rowcolor{black}
+\multicolumn{4}{l}{\textcolor{white}{\textbf{Reward methods}}}\\
+\rowcolor{gray!20}
+Reinforcement learning (CFRL) &
+\kw{a policy can be learned} from many trials, each rewarded. &
+binplan $>$ cfrl; cfrl ranks third, with xtree and dice
+(Fig.~\ref{fig:planners}).\newline
+More labels do not help cfrl: 0.32 at 45, 0.26 at 500 and 1,000. &
+A policy learned from 45, or even 1,000, labels does not beat one
+list. Learning to reach a boundary inherits the boundary's
+problem.\\
+\rowcolor{black}
+\multicolumn{4}{l}{\textcolor{white}{\textbf{Contrast methods, landing at a destination}}}\\
+\rowcolor{gray!20}
+binplan (one list of bins, scored by best/rest pairs) &
+the \kw{BINGO assumption}: (1)~simple model construction is enough;
+and (2)~more elaborate modelling would add little or no value. &
+binplan $\approx$ or $>$ every other planner, at a tiny cost. &
+This assumption holds, and it explains every other row. If rows sit in
+a few groups, any 45 labels reach the good group, a few bins describe
+it, and there is no boundary, manifold or surface left to learn.\\
 Decision trees (XTREE, hybrid) &
 \kw{effects are conditional}: what to change depends on the branch
 (context) a row sits in. &
@@ -183,8 +213,8 @@ hybrid $\approx$ binplan. &
 One list, applied only where a row fails it, beats advice that depends
 on the row's branch. A tree's first few changes are a good start, but
 not better than the list.\\
-\midrule
-\multicolumn{4}{@{}l}{\textbf{Contrast, landing at a boundary}}\\
+\rowcolor{black}
+\multicolumn{4}{l}{\textcolor{white}{\textbf{Contrast methods, landing at a boundary}}}\\
 \rowcolor{gray!20}
 Counterfactual explainers (DiCE, REVISE) &
 \kw{a sharp boundary is nearby}: the smallest change across it is an
@@ -197,18 +227,8 @@ The same contrast does better as a destination than as a boundary:
 with 45 labels the edge is uncertain, and the smallest change across it
 often lands on the wrong side. Realism needs no learned manifold:
 moving a value into a bin real rows occupy gives it.\\
-\midrule
-\multicolumn{4}{@{}l}{\textbf{Attention}}\\
-\rowcolor{gray!20}
-Foundation models (TabICL) &
-\kw{priors from millions of other tables} are needed to read this
-one. &
-Planning: tabicl $\approx$ binplan, at about 1,200 times the cost.\newline
-Scoring: tabicl $>$ 1nn, at 80--175 times the cost. &
-Priors help scoring but not planning. They matter only where that
-cost is acceptable.\\
-\midrule
-\multicolumn{4}{@{}l}{\textbf{Reward}}\\
+\rowcolor{black}
+\multicolumn{4}{l}{\textcolor{white}{\textbf{Search-based methods}}}\\
 \rowcolor{gray!20}
 Simulated annealing &
 \kw{local minima} trap greedy moves, so some worse moves must be
@@ -222,13 +242,8 @@ binplan $>$ nsga3.\newline
 sa (one summed goal) $\approx$ nsga3 (goals kept apart). &
 Attributes can be changed one at a time, independently. Goals can be
 summed into one.\\
-\rowcolor{gray!20}
-Reinforcement learning (CFRL) &
-\kw{a policy can be learned} from many trials, each rewarded. &
-Pending (\S\ref{sec:cfrl}). &
-Pending.\\
-\midrule
-\multicolumn{4}{@{}l}{\textbf{Across families}}\\
+\rowcolor{black}
+\multicolumn{4}{l}{\textcolor{white}{\textbf{Other methods}}}\\
 \rowcolor{gray!20}
 Active learning (best/rest) &
 \kw{good rows are rare}: which rows get labelled decides what can be
@@ -249,15 +264,6 @@ Any high-dimensional method &
 Gain levels off after 4--15 items of the list, in tables of
 up to 124 attributes (Fig.~\ref{fig:knee}). &
 Few attributes matter.\\
-\midrule
-\rowcolor{gray!20}
-binplan (one list of bins, scored by best/rest pairs) &
-the \kw{BINGO assumption}: (1)~simple model construction is enough;
-and (2)~more elaborate modelling would add little or no value. &
-binplan $\approx$ or $>$ every other planner, at a tiny cost. &
-This assumption holds, and it explains every row above. If rows sit in
-a few groups, any 45 labels reach the good group, a few bins describe
-it, and there is no boundary, manifold or surface left to learn.\\
 \end{tabular}
 \end{table*}
 
@@ -372,6 +378,59 @@ Table~\ref{tab:assume} gives the outcome, method by method.
 %----------------------------------------------------------------------
 \section{The Big Picture}\label{sec:big}
 
+\subsection{Four tasks}\label{sec:tasks}
+A table holds rows, and each row pairs choices with goals:
+\[ (y_1,\dots,y_n) = f(x_1,\dots,x_m). \]
+The $x_i$ are the \kw{x} columns (cheap to see; numeric or symbolic),
+the $y_j$ the \kw{y} columns (costly to measure), and $f$ is unknown.
+We see $y$ only for a set $L$ of labelled rows, $|L| \le B$, the
+\kw{budget}. Four tasks differ in what they ask of $f$:
+\begin{itemize}
+\item \kw{Classification}: $n=1$ and $y_1$ is symbolic. From $L$,
+  learn $\hat f \approx f$ and return $\hat f(x)$, a class, for a new
+  row (\emph{will this module have a defect?}).
+\item \kw{Regression}: $n=1$ and $y_1$ is numeric; return
+  $\hat f(x) \in \mathbb{R}$ (\emph{how many hours will this change
+  take?}).
+\item \kw{Optimization}: $n \ge 1$, each $y_j$ numeric and to be
+  minimised or maximised. Return an existing row
+  \[ x^* = \textstyle\arg\min_{x \in R}\, \mathit{d2h}(f(x)), \]
+  where $R$ is the table's rows and \textit{d2h} (\S\ref{sec:d2h})
+  folds all goals into one distance to the ideal (\emph{which build
+  configuration is fastest and smallest?}). In the terms of active
+  learning~\cite{settles09}, this is \kw{pool-based}: it samples
+  \emph{within} the pool of existing rows.
+\item \kw{Planning}: as optimization, but starting from a given row
+  $x^0$ and with a budget $k$ on change:
+  \[ x' = \textstyle\arg\min_{x:\ \Delta(x^0,x) \le k}\,
+     \mathit{d2h}(f(x)), \]
+  where $\Delta$ counts the attributes that differ and $x$ need not be
+  a row of $R$ (\emph{this project is late and buggy; which four
+  practices should it change?}). This is \kw{query synthesis}: it
+  builds a new row \emph{around} the pool and asks what it would
+  score. No one has measured that row, so the question goes to an
+  oracle; ours is the true goals of the nearest real row in a
+  hold-out set (1-nearest neighbour, \S\ref{sec:big}).
+\end{itemize}
+Classification and regression predict; optimization and planning
+decide. So there are two kinds of optimization here:
+\kw{pool-based optimization}, which picks the best existing row, and
+\kw{query-synthesis optimization}, which invents a better one. Planning
+is query-synthesis optimization with two constraints, a start $x^0$ and
+a budget $k$; with $k=m$ the start stops mattering.
+
+The plan for one row is that row's \kw{recourse}, the term used by
+counterfactual explainers such as DiCE and REVISE. A \kw{policy}
+$\pi: x^0 \mapsto x'$ gives a plan for every row, as in
+reinforcement learning (\emph{one guideline for every project in a
+portfolio}). Binplan returns a policy: one ranked list, which applied
+to a row gives that row's recourse.
+
+All four tasks are easy when $|L| = |R|$. Optimization and planning
+become hard, and are the subject of this paper, when $B \ll |R|$
+(here $B=45$; \S\ref{sec:intro}).
+
+\subsection{The rig}
 We have a table of rows. Each row has \kw{x} columns (choices, cheap to
 see) and \kw{y} columns (goals, slow and costly to measure). We may pay
 for only a few \kw{labels} (a row's \kw{y} values). From those, we want
@@ -424,7 +483,7 @@ loop that may look at every \kw{y}.
 \end{tabular}
 \end{table}
 
-\subsection{Scoring a row}
+\subsection{Scoring a row}\label{sec:d2h}
 Each goal column is normalised to 0..1 and given its ideal value
 (1 to maximise, 0 to minimise). A row's \kw{distance to heaven} is
 \[
@@ -470,8 +529,10 @@ change) and return a new row; all see y only through the 45 labels.
 We sort the planners on two axes (Table~\ref{tab:planners}). The first
 is what drives the plan. \kw{Contrast} planners work from the
 difference between the best labels and the rest. \kw{Attention}
-planners ask a transformer. \kw{Reward} planners optimise a score by
-trial, whether by search (SA, NSGA-III) or by learning a policy (CFRL).
+planners ask a transformer. \kw{Reward} planners learn a policy from
+trials, each rewarded, as in reinforcement learning (CFRL).
+\kw{Search-based} planners try many candidate rows against a fitness
+function, as metaheuristics do (SA, NSGA-III).
 The second axis is where the plan lands. A \kw{destination} planner
 moves a row into a region where good rows sit (a bin, a range, a leaf,
 a centroid). A \kw{boundary} planner moves it just across a learned
@@ -702,7 +763,7 @@ easy to build badly. We chose CFRL because it meets five criteria:
   columns.
 \item Its authors maintain \kw{open-source code} (the Alibi library),
   which we run with its default settings, apart from the number of
-  training steps (\S\ref{sec:terms}).
+  training steps (below).
 \item It has \kw{the same task shape} as ours: it proposes changes to
   a row. So it takes the same $k$ limit (``cfrl@k'') and the same
   referee as every other planner.
@@ -717,8 +778,13 @@ for which we know no precedent on tables.
 
 Reinforcement learning usually assumes many real rewards. Here it has
 45 labels, so its classifier is weak. To test it nearer its home
-ground, we also run it (with DiCE, REVISE and binplan) on 500 and
-1,000 labels.
+ground, we also run it and binplan on 500 and 1,000 labels, for 12
+data sets of varied size and kind.
+
+CFRL's default is 100,000 training steps, which would take days per
+data set here. A pilot on three data sets (auto93, Wine\_quality,
+coc1000) at 1,000, 3,000 and 10,000 steps found no steady gain from
+more steps: 3,000 did best on two of the three. We use 3,000.
 
 \subsection{A neural scorer: TabICL}
 TabICL~\cite{qu25} is a tabular foundation model: a network pre-trained
@@ -798,7 +864,7 @@ non-SE & sales & 5 & 247--2,205 & 14--31 & 1--8 & 50 & Retail sales and marketin
 We ran three studies, in this order. The first asks how many items of
 binplan's list a plan should apply; its answer fixes $k$
 (Fig.~\ref{fig:knee}, \S\ref{sec:knee}). The second uses that $k$ to
-compare fifteen planner variants (Fig.~\ref{fig:planners},
+compare seventeen planner variants (Fig.~\ref{fig:planners},
 Table~\ref{tab:planners},
 \S\ref{sec:terms} onwards), and shows the gain data set by data set
 (Fig.~\ref{fig:ba}). The third reads the list as advice for people:
@@ -852,8 +918,15 @@ so its gains are smaller than those of Fig.~\ref{fig:knee}.
 
 \begin{figure*}[!t]
 \centering
-\includegraphics[width=.8\textwidth]{slope_planners.png}
-\caption{Study 2. Fifteen planner variants on 60 data sets. \textbf{Left:}
+\includegraphics[width=\textwidth]{slope_planners.png}
+\caption{Study 2. Above the line: seventeen planner variants on 60
+data sets, all with 45 labels. Below it: rnd:binplan2 and the
+reinforcement learner CFRL with 500 and 1,000 labels, on 12 data sets
+(\S\ref{sec:rl}). \textbf{Rig}: the number of labels. Ranks and
+colours apply above the line only; the dots below it are white. The
+CFRL rows, and everything below the line, come from a separate run
+with its own random draws, on a more heavily loaded machine.
+\textbf{Left:}
 what drives each planner and where its plans land
 (Table~\ref{tab:planners}). \textbf{Middle:} mean
 \kw{win gain} per planner, with whiskers of $\pm$ one standard error
@@ -870,7 +943,8 @@ All terms are defined in \S\ref{sec:terms}.}
 (\S\ref{sec:algs}); within a group, the main method first. All plan
 from the same 45 labels. \textbf{Drives}: what decides the plan
 (\emph{contrast}: best versus rest; \emph{attention}: a transformer;
-\emph{reward}: optimising a score by trial; \emph{baseline}: none of
+\emph{reward}: learning a policy from rewarded trials; \emph{search-based}:
+trying many candidates against a fitness function; \emph{baseline}: none of
 these). \textbf{Lands}: where the row ends up (\emph{destination}:
 inside a region good rows occupy; \emph{boundary}: just across a
 learned edge; \emph{best guess}: where a guessed score is highest).
@@ -905,9 +979,13 @@ revise@k & contrast & boundary & revise, keeping only its $k$ largest changes. &
 \rowcolor{gray!20}
 tabicl & attention & best guess & Proposes rows that copy $k$ values from a good label; the TabICL foundation model picks the one it predicts is best. & foundation model & yes & picks & per row & 0.50 & 5.0\\
 \midrule
-sa & reward & best guess & Simulated annealing, 1,000 steps; a candidate is scored by the d2h of its nearest label. & nearest-label guess & yes & yes & per row & 0.35 & 3.5\\
+sa & search-based & best guess & Simulated annealing, 1,000 steps; a candidate is scored by the d2h of its nearest label. & nearest-label guess & yes & yes & per row & 0.35 & 3.5\\
 \rowcolor{gray!20}
-nsga3 & reward & best guess & A genetic algorithm (NSGA-III) that searches for trade-offs between goals, scored the same way. & nearest-label guess & yes & yes & per row & 0.31 & 4.9\\
+nsga3 & search-based & best guess & A genetic algorithm (NSGA-III) that searches for trade-offs between goals, scored the same way. & nearest-label guess & yes & yes & per row & 0.31 & 4.9\\
+\midrule
+cfrl & reward & boundary & Reinforcement learning (CFRL, \S\ref{sec:cfrl}): a DDPG actor learns to move a row in an autoencoder's latent space until a random-forest ``best or rest'' classifier says ``best''. & forest classifier + autoencoder + actor & yes & learns & per row & 0.30 & 6.5\\
+\rowcolor{gray!20}
+cfrl@k & reward & boundary & cfrl, keeping only its $k$ largest changes. & as cfrl & yes & learns & per row & 0.28 & 4.2\\
 \midrule
 alves & baseline & destination & Moves the $k$ attributes furthest outside the range of the best six labels to that range's nearest edge. & ranges of best & no & no & per row & 0.45 & 3.2\\
 \rowcolor{gray!20}
@@ -1210,6 +1288,38 @@ In short: on gain they tie; binplan is preferred because it yields one
 scored, ordered policy per data set, which serves the manager and each
 row alike.
 
+\subsection{Does reward help? Reinforcement learning}\label{sec:rl}
+
+Fig.~\ref{fig:planners} sets the reinforcement learner against
+binplan. Its CFRL rows come from a separate run: the same folds, $k$,
+referee and score as the other planners, but different random draws
+of labels, test rows and referee neighbours, and labels always chosen
+at random. Our rank test compares each planner's spread of per-data-set
+gains, not paired values, so CFRL at 45 labels is ranked with the rest
+(adding it moves no other planner's rank). As a check on the two runs,
+rnd:binplan2 gains 0.47 in the main run and 0.48 on the same 60 data
+sets in the separate one. The rows below the line, at 500 and 1,000
+labels, cover only 12 data sets and are not ranked.
+
+With 45 labels, CFRL ranks third (0.30; capped at $k$ changes, 0.28),
+against binplan2's 0.48 in the same run; binplan2 is ahead of CFRL@k
+on 51 of these 60 data sets (a sign test, paired within that run, gives
+$p<0.001$). Uncapped, CFRL changes more attributes (6.9 per row,
+against 3.7), and it takes about 1,100 seconds per data set.
+
+More labels do not close the gap. On 12 data sets, CFRL gains 0.26 at
+both 500 and 1,000 labels, while binplan2 gains 0.46 and 0.45. (For
+nine of these tables, 1,000 labels is every training row; for five, so
+is 500.) Two exceptions are worth noting: CFRL is ahead on
+\emph{nasa93dem} at every budget, and on \emph{Life\_Expectancy} at 45
+labels, where it then falls to 0.06 and 0.02 as labels grow.
+
+So reward, like attention, adds cost without adding gain here. CFRL
+learns a policy, but the policy it learns aims at a boundary (the
+smallest change that flips a classifier), and with it comes the
+boundary's weakness (\S\ref{sec:algs}): the learned edge is uncertain,
+and stopping just across it often lands on the wrong side.
+
 \subsection{Does the contrast matter?}\label{sec:contrast}
 
 Binplan uses the contrast between best and rest twice. In the goals:
@@ -1446,5 +1556,10 @@ clustering in spatial databases: The algorithm GDBSCAN and its
 applications,'' \emph{Data Min. Knowl. Discov.}, vol.~2, no.~2,
 pp.~169--194, 1998.
 \url{https://doi.org/10.1023/A:1009745219419}
+
+\bibitem{settles09}
+B.~Settles, ``Active learning literature survey,'' Computer Sciences
+Technical Report 1648, University of Wisconsin--Madison, 2009.
+
 \end{thebibliography}
 \end{document}
