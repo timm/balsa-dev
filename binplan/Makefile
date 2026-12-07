@@ -1,6 +1,7 @@
 # binplan: planning with bins. data.py (columns, tables, labels),
 # binplan.py (the method + a demo), slope.py (acquire, other planners,
-# stats) and binplan_eg.py (experiments, baselines, tests).
+# stats) and binplan_eg.py (runs any eg_*.py experiment or test; its
+# docstring maps the other files).
 # Long payloads live at the end as comment blocks #<name> ... ;
 # make greps its own source to build them (see mark). Inside a
 # block, {Tmp} and {Here} are filled in by sed at extraction time.
