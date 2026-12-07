@@ -1471,6 +1471,140 @@ its own, is open, and important. Answering it would need data sets
 that share attributes and goals, and a test of whether a list built on
 one of them still gains on the others.
 
+
+%----------------------------------------------------------------------
+\appendix
+\section{Why BINGO Happens: Druzdzel's Argument}\label{sec:druzdzel}
+
+\S\ref{sec:bingo} showed, empirically, that our tables crowd into a
+few cells. This appendix recalls why that has to happen, and checks
+the argument in simulation.
+
+\subsection{The argument}
+Druzdzel~\cite{druzdzel94} studied joint probability distributions
+over $d$ discrete variables. Any such joint factors into a product of
+(conditional) terms:
+\[ P(x_1,\ldots,x_d) \;=\; \prod_{i=1}^{d} P(x_i \mid \mathrm{pa}(x_i)) \]
+Take logs, and that product becomes a sum:
+\[ \log P(x_1,\ldots,x_d) \;=\; \sum_{i=1}^{d} \log P(x_i \mid \mathrm{pa}(x_i)) \]
+A sum of $d$ terms that are not too dependent on each other is, by the
+central limit theorem, approximately normal. So $\log P$ is
+approximately normal, which is to say that $P$ itself is approximately
+\emph{lognormal}:
+\[ \log P \sim \mathcal{N}(\mu, \sigma^2), \qquad
+   \mu = \sum_i \mu_i, \qquad \sigma^2 = \sum_i \sigma_i^2 \]
+Two consequences follow, and both are about the exponent $d$. First,
+the spread of $\log P$ grows like $\sqrt{d}$ while its mean falls like
+$d$, so the distribution of state probabilities becomes extremely
+right-skewed: a few states are orders of magnitude more likely than
+the rest. Second, the \emph{effective} number of states --- the
+perplexity $2^{H}$, where $H=-\sum P\log_2 P$ --- is
+$\prod_i 2^{H_i}$. If each variable is even slightly non-uniform, so
+that $2^{H_i} = (1-\epsilon_i) b$ rather than $b$, then
+\[ \frac{2^{H}}{b^{d}} \;=\; \prod_{i=1}^{d} (1-\epsilon_i) \]
+which falls off exponentially in $d$. A small bias per column,
+multiplied across many columns, is a vast collapse of the joint.
+Druzdzel's own example makes the point concretely: in a diagnostic
+network with around $10^9$ possible states, a handful of states
+carried most of the probability mass.
+
+This is BINGO's cause. The rows of a table are draws from such a
+joint. However many cells we cut, the draws land where the mass is,
+and the mass is concentrated by the very act of multiplying many
+modest biases together.
+
+\subsection{A simulation}
+To see the effect without any real data, we simulate it. Each trial
+fixes $n$ independent columns; each column gets a mean drawn
+uniformly from $0.2$ to $0.8$ and a standard deviation $sd$, and is
+sampled as a normal truncated to $[0,1]$ and cut into $b=5$ equal
+bins. A row is then a tuple of $n$ bins, so the space holds $5^{n}$
+possible states: $10^{70}$ at $n=100$. We draw $R=10{,}000$ rows and
+count the \kw{busy} states, those holding at least $n+1$ rows (the
+minimum-points rule of DBSCAN~\cite{sander98}, which scales the
+density requirement with the dimension). Each of the $5{,}900$ grid
+cells averages eight such trials.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{druzdzel_3d.pdf}
+\caption{Druzdzel's effect, simulated. Height and colour give the
+number of states holding at least $n+1$ of $10{,}000$ rows, over
+$n$ (columns) and $sd$ (the spread within each column), both on log
+scales. The ridge is where crowding is most visible; behind it, the
+surface falls off a cliff to a plain where no state is busy at all.}
+\label{fig:druzdzel3d}
+\end{figure}
+
+Fig.~\ref{fig:druzdzel3d} shows the result. Three regions appear.
+At small $sd$ (front left), almost every row piles into a handful of
+states: the crowding is total, so few \emph{distinct} states are
+busy. Along the ridge, hundreds of states are busy at once. The ridge
+runs straight on log-log axes with slope $-1$, i.e.
+\[ sd^{*} \;\propto\; 1/n \]
+so each doubling of the number of columns halves the per-column
+spread needed for maximum crowding: exactly the amplification the
+product in Druzdzel's argument predicts. Past the ridge, the surface
+drops sharply to zero. That cliff is not an artifact of sampling. It
+is the lognormal tail being pulled below the threshold, and it
+steepens as $n$ grows, so high-dimensional spaces do not lose their
+crowding gradually --- they appear to lose it all at once, when the
+sample is no longer large enough to witness it.
+
+That last point deserves emphasis, because it bears on how BINGO
+should be measured. The region beyond the cliff is not a region where
+the mass has spread out. By the perplexity argument above, the
+effective space at $n=100$ is still a vanishing fraction of $5^{100}$.
+It is a region where $10{,}000$ rows cannot \emph{collide} often
+enough to prove it. Counting repeats, as \S\ref{sec:bingo} does, is a
+direct and honest test of crowding --- but it is a test whose power
+falls as the dimension rises, and so it \emph{understates} the effect
+exactly where the effect is strongest.
+
+
+\subsection{Why this is not better known}
+Druzdzel's result is thirty years old, and the phenomenon it predicts
+has been met repeatedly since. It is still not common knowledge. Five
+reasons, we think, explain that.
+
+\textbf{It appeared as a lemma, not as a claim about AI.} The result
+was framed as a property of joint distributions, for an audience
+building Bayesian networks~\cite{druzdzel94}. ``Search spaces are
+mostly empty'' is a far larger claim than the paper set out to make.
+
+\textbf{For that audience, it was bad news.} Mass concentrated in a
+few states means sampling-based inference has high variance: a problem
+to route around. The cheerful reading --- \emph{therefore simple
+methods suffice} --- needs a different question than the one the
+inference community was asking.
+
+\textbf{Little work depends on spaces being small.} Much of AI exists
+to tame large spaces, and is funded to do so. A result saying the
+occupied part is tiny recommends no new machinery, so it is seldom the
+headline of a follow-up paper.
+
+\textbf{It has been rediscovered under many names, each local to one
+field.} Nobody counted them as one fact. Statistics has the
+\emph{blessing of non-uniformity}, the counterweight to the curse of
+dimensionality~\cite{friedman97}. Manifold learning says the data lies
+near a low-dimensional surface inside the high-dimensional
+space~\cite{tenenbaum00,roweis00}. Deep learning measures the
+\emph{intrinsic dimension} of a task and finds it small: a few hundred
+parameters, out of millions, suffice to
+solve it~\cite{li18}, and natural images occupy a tiny, highly
+structured corner of pixel space~\cite{simoncelli01}. Linguistics has
+Zipf's law, where a few types carry most of the
+tokens~\cite{zipf49}. Software engineering has \emph{keys} and
+\emph{narrow funnels}: a few variables set everything
+else~\cite{menzies07,menzies09}, which is where this paper's BINGO
+assumption comes from.
+
+\textbf{Finally, the effect hides itself.} As Fig.~\ref{fig:druzdzel3d}
+shows, crowding gets stronger as the dimension grows, while the sample
+size needed to observe it grows faster still. Past the cliff, every row
+looks unique, and a researcher measuring there will conclude the space
+is full. The evidence disappears exactly where the claim is most true.
+
 %----------------------------------------------------------------------
 \clearpage
 \begin{thebibliography}{99}
@@ -1513,11 +1647,22 @@ supervised classification learning algorithms,'' \emph{Neural
 Computation}, vol.~10, no.~7, pp.~1895--1923, 1998.
 \url{https://doi.org/10.1162/089976698300017197}
 
+\bibitem{druzdzel94}
+M.~J. Druzdzel, ``Some properties of joint probability distributions,''
+in \emph{Proc. Conf. on Uncertainty in Artificial Intelligence (UAI)},
+1994, pp.~187--194.
+
 \bibitem{faloutsos95}
 C.~Faloutsos and K.-I. Lin, ``FastMap: A fast algorithm for indexing,
 data-mining and visualization of traditional and multimedia datasets,''
 \emph{ACM SIGMOD Record}, vol.~24, no.~2, pp.~163--174, 1995.
 \url{https://doi.org/10.1145/568271.223812}
+
+\bibitem{friedman97}
+J.~H. Friedman, ``On bias, variance, 0/1-loss, and the
+curse-of-dimensionality,'' \emph{Data Min. Knowl. Discov.}, vol.~1,
+no.~1, pp.~55--77, 1997.
+\url{https://doi.org/10.1023/A:1009778005914}
 
 \bibitem{ganguly26}
 K.~K. Ganguly and T.~Menzies, ``How low can you go? The data-light SE
@@ -1558,6 +1703,21 @@ reorganization using XTREE,'' \emph{Inf. Softw. Technol.}, vol.~88,
 pp.~53--66, 2017.
 \url{https://doi.org/10.1016/j.infsof.2017.03.012}
 
+\bibitem{li18}
+C.~Li, H.~Farkhoor, R.~Liu, and J.~Yosinski, ``Measuring the intrinsic
+dimension of objective landscapes,'' in \emph{Proc. ICLR}, 2018.
+\url{https://doi.org/10.48550/arXiv.1804.08838}
+
+\bibitem{menzies07}
+T.~Menzies, D.~Owen, and J.~Richardson, ``The strangest thing about
+software,'' \emph{Computer}, vol.~40, no.~1, pp.~54--60, 2007.
+\url{https://doi.org/10.1109/MC.2007.37}
+
+\bibitem{menzies09}
+T.~Menzies, O.~El-Rawas, J.~Hihn, and B.~Boehm, ``Can we build software
+faster and better and cheaper?'' in \emph{Proc. PROMISE}, 2009.
+\url{https://doi.org/10.1145/1540438.1540442}
+
 \bibitem{moot26}
 T.~Menzies \emph{et al.}, ``MOOT: A repository of many multi-objective
 optimization tasks,'' in \emph{Proc. MSR}, 2026, arXiv:2511.16882.
@@ -1583,6 +1743,12 @@ tabular foundation model for in-context learning on large data,'' in
 \url{https://doi.org/10.48550/arXiv.2502.05564}
 
 
+\bibitem{roweis00}
+S.~T. Roweis and L.~K. Saul, ``Nonlinear dimensionality reduction by
+locally linear embedding,'' \emph{Science}, vol.~290, no.~5500,
+pp.~2323--2326, 2000.
+\url{https://doi.org/10.1126/science.290.5500.2323}
+
 \bibitem{samoilescu21}
 R.-F. Samoilescu, A.~Van~Looveren, and J.~Klaise, ``Model-agnostic and
 scalable counterfactual explanations via reinforcement learning,''
@@ -1598,6 +1764,22 @@ pp.~169--194, 1998.
 \bibitem{settles09}
 B.~Settles, ``Active learning literature survey,'' Computer Sciences
 Technical Report 1648, University of Wisconsin--Madison, 2009.
+
+\bibitem{simoncelli01}
+E.~P. Simoncelli and B.~A. Olshausen, ``Natural image statistics and
+neural representation,'' \emph{Annu. Rev. Neurosci.}, vol.~24,
+pp.~1193--1216, 2001.
+\url{https://doi.org/10.1146/annurev.neuro.24.1.1193}
+
+\bibitem{tenenbaum00}
+J.~B. Tenenbaum, V.~de~Silva, and J.~C. Langford, ``A global geometric
+framework for nonlinear dimensionality reduction,'' \emph{Science},
+vol.~290, no.~5500, pp.~2319--2323, 2000.
+\url{https://doi.org/10.1126/science.290.5500.2319}
+
+\bibitem{zipf49}
+G.~K. Zipf, \emph{Human Behavior and the Principle of Least Effort}.
+Cambridge, MA: Addison-Wesley, 1949.
 
 \end{thebibliography}
 \end{document}

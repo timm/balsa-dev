@@ -2,3 +2,8 @@ __pycache__/
 *.pyc
 cache/
 out/
+notbad/*.npy
+notbad/map*.log
+notbad/*.aux
+notbad/*.log
+notbad/*.out
