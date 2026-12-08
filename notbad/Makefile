@@ -32,10 +32,19 @@ map: ## notbad's map for File=x.csv: per attribute, want and avoid
 test: ## every test in notbad_eg.py
 	cd $(Here) && $(PY) notbad_eg.py --all
 
-pdf: ## notbad.tex -> notbad.pdf
-	cd $(Here) && mkdir -p $(Tmp)/tex && for i in 1 2 3; do \
+Paper ?= $(HOME)/gh/notbad
+
+paper: ## copy the paper's figures into the Paper= repo (for Overleaf)
+	cd $(Here) && for f in $$(grep -o 'includegraphics\[[^]]*\]{[^}]*}' \
+	    notbad.tex | sed 's/.*{//;s/}//' | sort -u); do \
+	  cmp -s $$f $(Paper)/$$f || { cp $$f $(Paper)/ && echo "updated $$f"; }; \
+	done
+	echo "figures synced to $(Paper); edit the tex there (or in Overleaf)"
+
+pdf: ## build the paper, from its own repo (see PAPER.md)
+	cd $(Paper) && mkdir -p $(Tmp)/tex && for i in 1 2 3; do \
 	  pdflatex -interaction=nonstopmode -output-directory $(Tmp)/tex \
-	    notbad.tex > /dev/null; done; cp $(Tmp)/tex/notbad.pdf .
+	    notbad.tex > /dev/null; done; cp $(Tmp)/tex/notbad.pdf $(Here)/
 	echo $(Here)/notbad.pdf
 
 sh: $(Tmp)/bashrc $(Tmp)/nvim.lua ## bash with our prompt; vi = clean nvim

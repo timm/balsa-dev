@@ -57,19 +57,23 @@ def pairmap(data, lab, cuts):          # col.at -> {bin: -1..1}
       if v != "?": d[c.at][v] = d[c.at].get(v, 0) + w
   return {at: {v: x / tw for v, x in bs.items()} for at, bs in d.items()}
 
-# List: bins with score > 0, best first; the top n (default 4 or 8).
+# List: the best scoring bin of each attribute (bins of one attribute
+# are slices of one line, so the best says what the attribute wants);
+# best first; the top n (default 4 or 8). One rule per attribute, so
+# n rules are n attributes.
 def picks(data, d, n=None):            # -> [(col.at, bin, score)]
-  tmp = [(x,at,v) for at,bs in d.items() for v, x in bs.items() if x > 0]
-  return [(at, v, x)
-          for x, at, v in sorted(tmp, reverse=True)[:n or k4or8(data)]]
+  tmp = [max(((x,at,v) for v, x in bs.items() if x > 0), default=None)
+         for at, bs in d.items()]
+  return [(at, v, x) for x, at, v in
+          sorted((t for t in tmp if t), reverse=True)[:n or k4or8(data)]]
 
 # Plan: for the first j picks, a row outside the bin moves to its low.
+# One rule per attribute (see picks), so j rules change at most j of
+# them, and a row already inside a rule's bin is left alone.
 def advise(data, row, ps, j, cuts):
-  new, done = row[:], {}
+  new = row[:]
   for at, v, _ in ps[:j]:
-    done[at] = done.get(at) or set()
-    done[at].add(v)
-    if binof(data.cols[at], new[at], cuts) not in done[at]: new[at] = v
+    if binof(data.cols[at], new[at], cuts) != v: new[at] = v
   return new
 
 def notbad(data, lab, n=None):        # labels -> the list and its bins
