@@ -25,9 +25,9 @@ def mean(xs): xs = list(xs); return sum(xs) / len(xs)
 def shuffle(xs): xs = xs[:]; random.shuffle(xs); return xs
 
 # -- Data -----------------------------------------------------------------
-# Num is a (n, mu, m2) tuple, Sym a dict of counts, Tbl rows + cols.
-# add updates any of them; mid and div summarize; trainTest and
-# someRowsPerClass split and cap rows.
+# `Num` is a (n, mu, m2) tuple, `Sym` a dict of counts, `Tbl` rows + cols.
+# `add` updates any of them; `mid` and `div` summarize; `trainTest` and
+# `someRowsPerClass` split and cap rows.
 Num, Sym = (lambda: (0, 0, 0)), dict
 
 def add(i, v):
@@ -81,8 +81,8 @@ def someRowsPerClass(rows, n, key=lambda r: 0):
   return out
 
 # -- Distance -------------------------------------------------------------
-# norm squashes numbers to 0..1; distx is row-to-row distance over
-# x columns (dist1 per column), disty is a row's distance to the
+# `norm` squashes numbers to 0..1; `distx` is row-to-row distance over
+# x columns (`dist1` per column), `disty` is a row's distance to the
 # ideal y goals.
 def norm(num, v):
   if v == "?": return v
@@ -111,9 +111,9 @@ def dist1(col, a, b):
   return abs(a - b)
 
 # -- Bins, scores ---------------------------------------------------------
-# borders finds quantile cuts and bin maps a value into them; win
-# scores a row 0..100 (best row = 100); yOfNearestX predicts
-# disty from the nearest labeled row.
+# `borders` finds quantile cuts and `bin` maps a value into them; `win`
+# scores a row 0..100 (best row = 100); `yOfNearestX` predicts
+# `disty` from the nearest labeled row.
 def borders(col, xs, n):
   xs = [] if type(col) is dict else sorted(x for x in xs if x != "?")
   m = len(xs)
@@ -130,8 +130,8 @@ def yOfNearestX(tbl):
   return lambda r: disty(tbl, min(tbl.rows, key=lambda s: distx(tbl,r,s)))
 
 # -- Binned rows ----------------------------------------------------------
-# binned labels each x value by its bin (16 quantiles, commonest
-# 15 symbols) and gives each column a scale; fun4distb is the
+# `binned` labels each x value by its bin (16 quantiles, commonest
+# 15 symbols) and gives each column a scale; `fun4distb` is the
 # distance over those labels.
 def binned(tbl):
   n, cols = the.cuts, {at: tbl.cols.all[at] for at in tbl.cols.x}
@@ -158,13 +158,13 @@ def fun4distb(cols):
   return dist
 
 # -- Index trees ----------------------------------------------------------
-# indexTree splits rows on distance to a random pole, at the
-# median, until stop rows remain; some builds the.voters such
+# `indexTree` splits rows on distance to a random pole, at the
+# median, until stop rows remain; `some` builds `the.voters` such
 # trees, each on half the rows and sqrt(|x|) columns.
 def byRandom(at): return random.random()
 def byWeights(w): return lambda at: random.random() ** (1 / w[at])
 
-def someCols(cols, key):
+def someCols(cols, key=byRandom):
   return sorted(cols, key=key)[-ceil(sqrt(len(cols))):]
 
 def correlationRatio(binnedRows, at):
@@ -196,9 +196,9 @@ def some(z, binnedRows, stop, leaf, key=byRandom):
   return leaves
 
 # -- Learners -------------------------------------------------------------
-# nn(30): classify sums 30 leaves' class shares; regress averages
+# nn(30): `classify` sums 30 leaves' class shares; `regress` averages
 # the y of each leaf's nearest row, with columns weighted by
-# correlationRatio. capAndBin caps and bins the training rows.
+# `correlationRatio`. `capAndBin` caps and bins the training rows.
 def capAndBin(tbl, y, rows, n, key=lambda r: 0):
   rows = someRowsPerClass([r for r in rows if y(r) != "?"], n, key)
   z, bins = binned(tbl)
@@ -231,8 +231,8 @@ def regress(tbl, y, rows=None):
   return guess
 
 # -- Acquire --------------------------------------------------------------
-# acquire labels the.start rows, then, until the.budget, labels
-# the pool row that moreBestThanRest scores as nearest the best
+# `acquire` labels `the.start` rows, then, until `the.budget`, labels
+# the pool row that `moreBestThanRest` scores as nearest the best
 # rows' centroid and furthest from the rest's.
 def moreBestThanRest(lab, best, rest):
   b, r = mid(best), mid(rest)
@@ -251,8 +251,8 @@ def acquire(tbl, rows=None, score=moreBestThanRest):
   return lab
 
 # -- Planner --------------------------------------------------------------
-# planner scores each (column, bin) by how far rows holding it beat
-# the other group's mean y (best vs rest, both ways); plan(row, k)
+# `planner` scores each (column, bin) by how far rows holding it beat
+# the other group's mean y (best vs rest, both ways); `plan(row, k)`
 # sets k columns to their top-scored bins.
 def planner(tbl, lab=None):
   lab = lab or tbl.rows
@@ -282,8 +282,8 @@ def planner(tbl, lab=None):
   return rules, plan
 
 # -- Tests ----------------------------------------------------------------
-# validate: acquire on train, check the.check test rows the
-# model ranks best. test_x runs from the command line as --x.
+# `validate`: `acquire` on train, check `the.check` test rows the
+# model ranks best. `test_x` runs from the command line as -x.
 def validate(tbl, model=yOfNearestX):
   train, test = trainTest(tbl.rows, the.testRatio)
   lab = clone(tbl, acquire(tbl, train))
@@ -352,7 +352,7 @@ def test_planner():
   print(f"win gain {mean(map(gain, test[:100])):.2f}")
 
 # -- Main -----------------------------------------------------------------
-# cli: -x runs test_x, -key value sets the.key; test_all runs all.
+# `cli`: -x runs `test_x`, -key value sets `the.key`; `test_all` runs all.
 def test_all():
   for k, fn in list(globals().items()):
     if k.startswith("test_") and k != "test_all":
