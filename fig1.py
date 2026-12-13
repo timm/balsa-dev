@@ -48,6 +48,10 @@ VGap = 0.95          # ... and between the two rows
 # (Tbl, distx, mids, disty) is in tree.py, already counted as the
 # learner, so nothing here is double counted.
 OPT = ("shuffle", "label", "acquire", "byKnn", "scorer", "optimize")
+# 1nn(30), Fig 2's other learner: fmap.py less its replay rig and its
+# table writers.  It too leans on tree.py (bins, capped), counted above.
+NN = ("mutual", "eta", "distance", "grow", "fmap", "scales", "classify",
+      "regress")
 
 
 def loc_defs(path, names):
@@ -140,7 +144,7 @@ def panel(x, y, tag, title, big, small, unit="", note=None):
                  f" ++({side:.3f},{tall:.3f});")
         # labels staircase top-left to bottom-right, one straight
         # arrow each, so nothing crosses (the Fig 2 recipe)
-        lx, ly = .24 + .40 * k, H * .58 - .30 * k
+        lx, ly = .24 + .30 * k, H * .70 - .30 * k
         o.append(f"    \\node[anchor=west,text=white,inner sep=1pt,"
                  f"font=\\scriptsize] (l{tag}{k})"
                  f" at ({lx:.2f},{ly:.2f}) {{{nm}}};")
@@ -158,6 +162,7 @@ def panel(x, y, tag, title, big, small, unit="", note=None):
 def main():
     learner, harness = loc("tree.py"), loc("tree_eg.py")
     opt = loc_defs("active.py", OPT)
+    nn = loc_defs("fmap.py", NN)
     cls = secs("runs/nose39-yue.txt", "runs/se61-yue.txt")
     reg = secs("runs/reg56.txt", "runs/sereg.txt")
     ct  = cls.get("tabicl", 0)
@@ -177,9 +182,11 @@ def main():
             f"\\newcommand{{\\LearnerLOC}}{{{learner}}}\n"
             f"\\newcommand{{\\HarnessLOC}}{{{harness}}}\n"
             f"\\newcommand{{\\TotalLOC}}{{{learner + harness}}}\n"
-            f"\\newcommand{{\\ActiveLOC}}{{{opt}}}\n")
+            f"\\newcommand{{\\ActiveLOC}}{{{opt}}}\n"
+            f"\\newcommand{{\\NnLOC}}{{{nn}}}\n")
     COLORS = """    \\definecolor{lgbmC}{HTML}{2A6FDB}
-    \\definecolor{treeC}{HTML}{E8613C}
+    \\definecolor{treeC}{HTML}{2CA02C}
+    \\definecolor{nnC}{HTML}{7B3FA0}
     \\definecolor{tabiclC}{HTML}{000000}"""
     if len(sys.argv) > 2:          # the LOC panel, wrapfigged into p1
         open(sys.argv[2], "w").write(
@@ -190,9 +197,10 @@ def main():
             + COLORS + "\n"
             + panel(0, 0, "", "lines of code",
                     ("LightGBM", Lgbm, "lgbmC"),
-                    [(f"learner, {learner}", learner, "treeC"),
-                     (f"harness, {harness}", harness, "treeC!45!white"),
-                     (f"optimizer, {opt}", opt, "treeC!75!white")])
+                    [(f"tree, {learner}", learner, "treeC"),
+                     (f"harness, {harness}", harness, "white!55!black"),
+                     (f"1nn(30), {nn}", nn, "nnC"),
+                     (f"optimizer, {opt}", opt, "nnC!55!white")])
             + "\n  \\end{tikzpicture}\n"
             "  \\caption{Lines of code, area-proportional: a box\n"
             "  holding a tenth of another is drawn at $\\sqrt{1/10}$\n"
@@ -225,6 +233,7 @@ def main():
 \\end{{figure*}}""", file=sys.stdout)
 
     print(f"% learner {learner}  harness {harness}  lgbm {Lgbm}\n"
+          f"% 1nn(30) {nn} (of {loc('fmap.py')} in fmap.py)\n"
           f"% optimizer {opt} (acquire + 1nn, out of {loc('active.py')} in active.py)\n"
           f"% cls: balsa(30) {cb:.1f}  lgbm {cl:.1f}  tabicl {ct:,.1f}\n"
           f"% reg: balsa(30) {rb:.1f}  lgbm {rl:.1f}  tabicl {rt:,.1f}",

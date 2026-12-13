@@ -37,22 +37,27 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 # label, colour, marker -- the same ink as every other figure here
-INK = {"balsa(1)":  ("#2ca02c", "^"), "lgbm(100)": ("#2a6fdb", "o"),
+INK = {"tree":  ("#2ca02c", "^"), "lgbm(100)": ("#2a6fdb", "o"),
        "balsa(30)": ("#e8613c", "s"), "TabICL":    ("#000000", "D"),
        "random":    ("#8a8f98", "v"), "1nn": ("#7b3fa0", "P"),
        "acquire+1nn": ("#e8613c", "s"), "random+1nn": ("#8a8f98", "v"),
-       "acq:balsa(1)":   ("#2ca02c", "^"), "acq:lgbm(100)": ("#2a6fdb", "o"),
+       "acq:tree":   ("#2ca02c", "^"), "acq:lgbm(100)": ("#2a6fdb", "o"),
        "acq:balsa(30)":  ("#e8613c", "s"), "acq:1nn":       ("#7b3fa0", "P"),
-       "acq:TabICL":    ("#000000", "D"), "rand:1nn":      ("#17a9b8", "v")}
-ORDER = ["balsa(1)", "lgbm(100)", "balsa(30)", "TabICL"]
+       "acq:TabICL":    ("#000000", "D"), "rand:1nn":      ("#17a9b8", "v"),
+       "1nn(30)":  ("#7b3fa0", "P")}
+ORDER = ["tree", "lgbm(100)", "balsa(30)", "TabICL"]
+# 1nn(30): thirty 1nn voters, each with its own columns, rows and
+# index (fmap.py). balsa(30) is recorded but no longer drawn here:
+# lgbm(100) stands as the tree ensemble.
+REGORDER = ["tree", "1nn(30)", "lgbm(100)", "TabICL"]
+CLSORDER = ["tree", "1nn(30)", "lgbm(100)", "TabICL"]
 # `random` -- the same budget spent with no model -- is the floor these
 # are judged against, and sec:active reports it; it is kept out of the
 # figure, where six lines were two too many to follow.
 # the optimizer study names its treatments by how the 45 training rows
 # were chosen as well as by what ranked the test set, because the first
 # half of that pair turns out to matter less than anyone expects
-ACTORDER = ["acq:lgbm(100)", "acq:balsa(30)", "acq:1nn", "acq:TabICL",
-            "rand:1nn"]
+ACTORDER = ["tree", "lgbm(100)", "1nn", "TabICL"]
 ABLORDER = ["random+1nn", "acquire+1nn"]
 FS = dict(tick=14, lab=15, mono=13, bar=15)
 
@@ -66,9 +71,9 @@ def spread(v):
 
 def read_cls(paths):
     "set -> treatment -> folds, plus total seconds per treatment."
-    key = {"1:q16": "balsa(1)", "n30": "balsa(30)",
-           "lgbm": "lgbm(100)", "tabicl": "TabICL"}
-    F, secs = {}, dict.fromkeys(ORDER, 0.0)
+    key = {"1:q16": "tree", "n30": "balsa(30)",
+           "lgbm": "lgbm(100)", "tabicl": "TabICL", "fmap30": "1nn(30)"}
+    F, secs = {}, dict.fromkeys(CLSORDER, 0.0)
     for p in paths:
         L = open(p).read().splitlines()
         head = [key.get(h, h) for h in L[0].split()[1:]]
@@ -87,9 +92,8 @@ def read_act(paths, abl=False):
     their own per-fold seconds, so the runtime bars here are measured on
     exactly the folds the curves are drawn from."""
     key = ({"a.knn": "acquire+1nn", "r.knn": "random+1nn"} if abl else
-           {"a.b30": "acq:balsa(30)", "a.lgbm": "acq:lgbm(100)",
-            "a.tabicl": "acq:TabICL", "a.knn": "acq:1nn",
-            "r.knn": "rand:1nn"})
+           {"a.b1": "tree", "a.lgbm": "lgbm(100)",
+            "a.tabicl": "TabICL", "a.knn": "1nn"})
     F, secs = {}, dict.fromkeys(ABLORDER if abl else ACTORDER, 0.0)
     for p in paths:
         for l in open(p):
@@ -98,20 +102,23 @@ def read_act(paths, abl=False):
                 if a in key: F.setdefault(s_, {})[key[a]] = [float(x) for x in v]
             elif l.startswith("%secs"):
                 _, s_, a, *v = l.split()
-                if a in key: secs[key[a]] += sum(float(x) for x in v)
+                if key.get(a) in secs: secs[key[a]] += sum(float(x) for x in v)
     return F, secs
 
 
 def read_reg(paths):
-    key = {"tree1": "balsa(1)", "tree30": "balsa(30)",
-           "tree(1)": "balsa(1)", "tree(30)": "balsa(30)",
-           "lgbm": "lgbm(100)", "tabicl": "TabICL"}
-    F, secs = {}, dict.fromkeys(ORDER, 0.0)
+    key = {"tree1": "tree", "tree30": "balsa(30)",
+           "tree(1)": "tree", "tree(30)": "balsa(30)",
+           "lgbm": "lgbm(100)", "tabicl": "TabICL",
+           "fmap30": "1nn(30)"}
+    F, secs = {}, dict.fromkeys(REGORDER, 0.0)
     for p in paths:
         for r in csv.DictReader(open(p)):
             for a, nm in key.items():
                 v = r.get(f"rel_{a}", "")
-                if v != "": F.setdefault(r["data"], {}).setdefault(nm, []).append(float(v))
+                if v != "":           # gain: percent of the lazy error removed
+                    F.setdefault(r["data"], {}).setdefault(nm, []).append(
+                        100 * (1 - float(v)))
         stem = p.rsplit(".", 1)[0]
         if os.path.exists(stem + ".txt"):
             head = [key.get(h, h) for h in open(stem + ".txt").readline().split()[1:]]
@@ -134,14 +141,18 @@ def main():
         F, secs = {"cls": read_cls, "reg": read_reg,
                    "act": read_act}[mode](paths)
     global ORDER, VARARMS
-    if mode == "abl":
+    if mode == "cls":
+        ORDER = [a for a in CLSORDER if secs.get(a)]
+    elif mode == "reg":
+        ORDER = [a for a in REGORDER if secs.get(a)]
+    elif mode == "abl":
         ORDER = ABLORDER
         VARARMS = tuple(ABLORDER)
     elif mode == "act":
         ORDER = ACTORDER
         # `random` is the budget spent without a model: it is the baseline
         # the others are judged against, not a learner being compared
-        VARARMS = ("acq:1nn", "acq:lgbm(100)", "acq:balsa(30)", "acq:TabICL")
+        VARARMS = ("tree", "1nn", "lgbm(100)", "TabICL")
     nan = float("nan")
     mu = {(s, a): (st.fmean(F[s][a]) if a in F[s] else nan)
           for s in F for a in ORDER}
@@ -152,9 +163,9 @@ def main():
     # is capped by rows in regression), those sets sort last, among
     # themselves by the fallback -- a NaN key would order nothing.
     SORT = os.getenv("SORTBY", "acquire+1nn" if mode == "abl" else
-                     "acq:1nn" if mode == "act" else "balsa(30)")
+                     "1nn" if mode == "act" else "1nn(30)")
     FALL = "lgbm(100)"
-    hi = mode != "reg"                     # only rel is small-is-good
+    hi = True                              # every panel: large is good
     def key(s):
         v = mu[(s, SORT)]
         if v == v: return (0, -v if hi else v)
@@ -189,11 +200,11 @@ def main():
                       r"win = 100($\mu$-y) / ($\mu$-min)",
                       fontsize=FS["lab"])
     else:
-        ax.set_ylim(1.45, 0)                  # inverted: up is still better
-        ax.set_yticks([0, .25, .5, .75, 1, 1.25])
-        ax.set_yticks([.125, .375, .625, .875, 1.125], minor=True)
-        ax.axhline(1.0, color="#999", lw=1.4, ls=(0, (6, 4)))
-        ax.set_ylabel("err = MAE/mean(MAE)", fontsize=FS["lab"])
+        ax.set_ylim(-45, 100)                 # below 0: worse than the mean
+        ax.set_yticks(range(-40, 101, 20))
+        ax.set_yticks(range(-30, 100, 20), minor=True)
+        ax.axhline(0, color="#999", lw=1.4, ls=(0, (6, 4)))
+        ax.set_ylabel("gain = 100(1 - MAE/MAE(mean))", fontsize=FS["lab"])
     ax.tick_params(axis="y", which="minor", length=0)
     ax.grid(axis="y", which="major", color="#ddd")
     ax.grid(axis="y", which="minor", color="#b0b0b0", ls=(0, (4, 4)), lw=1)
@@ -225,7 +236,7 @@ def main():
             linespacing=1.15)
     y0 = .82 if len(bt) > 4 else .72    # three labels start lower, so
     # the TabICL name stands alone in the top-right
-    label_step = .155 if mode == "act" else .17
+    label_step = .27 if mode == "act" else .17
     dx = 0.05                           # inset from the big square's
     for k, (c_, a, col) in enumerate(bt[1:]):   # edges, so the specks
         r = (c_ / big) ** .5                    # stand clear of them
@@ -234,7 +245,8 @@ def main():
         # labels stack top-left; every arrow leaves the label's LEFT
         # edge (relpos), so no arrow ever crosses the text column
         bx.annotate(f"{a}\n{c_:,.0f}s", xy=(dx + r * .5, r + .05),
-                    xytext=(.06 + label_step * k, y0 - .20 * k), color="white",
+                    xytext=(dx + r * .5 if k == 0 else .06 + label_step * k,
+                            y0 - .20 * k), color="white",
                     fontsize=FS["bar"] - (4.5 if mode == "act" else 2.5),
                     va="center", weight="bold",
                     linespacing=1.05,
@@ -255,7 +267,7 @@ def main():
     # A "point" here is the table's point, not the raw unit: for reg the
     # score is a ratio, and one point is 0.01 of it.  Without the x100
     # this panel priced a whole unit of rel and read 100 times the table.
-    PT = 100 if mode == "reg" else 1
+    PT = 1
     # averaged over the sets EVERY treatment ran, not over each one's own
     # set list.  TabICL is capped by rows, so scoring it on 69 sets and
     # the rest on 79 made this panel disagree with Table 7 by a third.
@@ -264,15 +276,24 @@ def main():
     tv = [(a, st.fmean([mu[(s_, a)] for s_ in common]),
            st.fmean([sd[(s_, a)] for s_ in common]), secs.get(a, 0))
           for a in ORDER if secs.get(a)]
-    tv.sort(key=lambda r: -r[1] if mode == "reg" else r[1])
-    DP = 2 if mode == "reg" else 0
+    tv.sort(key=lambda r: r[1])
+    # rank: the rig's own test (tree_eg.rank: Cliff's delta and KS must
+    # BOTH see a difference) run over the per-set means the mean column
+    # averages.  1 is best; treatments it cannot tell apart share a rank.
+    from tree_eg import rank as _rank
+    _sgn = 1
+    _r = _rank({a: [_sgn * mu[(s_, a)] for s_ in common]
+                for a, *_ in tv})
+    RK = {a: max(_r.values()) - r + 1 for a, r in _r.items()}
+    DP = 0
     # a wider y range with the rows unchanged pulls them together:
     # the text is fixed in points, the axis is not
     # column stops follow the longest name: "acq:lgbm(100)" is half
     # again as wide as "lgbm(100)" and ran straight into its own swatch
     NW = 3.3 * max(len(n) for n, *_ in tv)
-    X1, X2 = NW + 7, NW + 32          # solid swatch, and the mean
-    X3, X4 = NW + 37, NW + 80          # dashed swatch, and secs/unit
+    X1, XR = NW + 7, NW + 30          # solid swatch, and the rank
+    X2 = XR + 22                       # the mean
+    X3, X4 = X2 + 5, X2 + 54           # dashed swatch, and secs/unit
     # One row spacing for all three panels, in INCHES.  A fixed span in
     # axis units was right while every panel was the same height; now
     # they are not, and a tall panel stretched its rows apart.  Scaling
@@ -285,8 +306,9 @@ def main():
     UNIT = {"cls": "AUC", "reg": "err"}.get(mode, "win")
     header_y = len(tv) - .20
     vx.text(X2, header_y, "mean", ha="right", va="center", **hd)
-    vx.text(X3 + 5, header_y, "sd", ha="center", va="center", **hd)
-    vx.text(X4, header_y, f"$\\Delta$secs/$\\Delta${UNIT}",
+    vx.text(XR, header_y, "rank", ha="right", va="center", **hd)
+    vx.text(X3 + 3, header_y, "sd", ha="center", va="center", **hd)
+    vx.text(X4, header_y, "$\\Delta$secs",
             ha="right", va="center", **hd)
     # every row priced the same way: its total seconds over the points it
     # Each row is priced against the row ABOVE it: the extra seconds it
@@ -305,25 +327,25 @@ def main():
         if prev is None:
             cell = "baseline"
         else:
-            d = (prev[0] - v if mode == "reg" else v - prev[0]) * PT
+            d = (v - prev[0]) * PT
             dc = c - prev[1]
-            cell = ("--" if d <= 0 else "free" if dc <= 0 else
-                    "<1" if dc / d < 1 else f"{dc/d:,.0f}")
+            cell = f"{dc:+,.0f}"         # raw extra seconds, signed
         prev = (v, c)
         col, mk = INK[n]
         vx.text(NW, y, n, ha="right", va="center", color=col, **mono2)
         vx.plot([X1, X1 + 10], [y, y], color=col, lw=2.0)
         vx.plot(X1 + 5, y, mk, color=col, ms=5)
         vx.text(X2, y, f"{v:.{DP}f}", ha="right", va="center", **mono2)
+        vx.text(XR, y, str(RK[n]), ha="right", va="center", **mono2)
         vx.plot([X3, X3 + 10], [y, y], color=col, lw=1.8, ls="--")
         _c = vx.text(X4, y, cell, ha="right", va="center", **mono2)
         if n.endswith("TabICL"):            # the one being pointed at
             _c.set_bbox(dict(boxstyle="round,pad=.28", fc="none",
                              ec="#b03020", lw=1.0))
             price_box = _c.get_bbox_patch()
-    HEADS.append((vx, "VALUE (COST / BENEFIT)",
-                  "extra seconds needed for improvement\n"
-                  "from the row above;\nsmaller is better",
+    HEADS.append((vx, "VALUE (COST per BENEFIT)",
+                  "extra seconds over the row above:\n"
+                  "(smaller is better)",
                   (X4 - 30) / (X4 + 1.5), "left"))
     # the two annotations the argument rests on, in the space under the
     # key: what we suggest, and what the alternative costs
@@ -386,11 +408,11 @@ def main():
     # text they sat at three different heights and each reserved space
     # above its own plot
     BEN = {"cls": ("BENEFIT (for classification)",
-                   "AUC, larger numbers are better"),
+                   "AUC (higher on the page is better)"),
            "reg": ("BENEFIT (for regression)",
-                   "err, smaller numbers are better")}.get(
+                   "gain (higher on the page is better)")}.get(
                mode, ("BENEFIT (for optimization)",
-                      "win, larger numbers are better"))
+                      "win (higher on the page is better)"))
     HEADS.insert(1, (ax, BEN[0], BEN[1], .5, "center"))
     _top = max(a.get_position().y1 for a, _, _, _, _ in HEADS)
     for _a, _head, _gloss, _at, _ha in HEADS:
@@ -422,7 +444,7 @@ def main():
         print(f"{a:10s} mean {st.fmean(v):6.2f}  ({len(v)} sets)"
               f"  {secs.get(a, 0):,.0f}s")
     for n, v, sv, c in tv:
-        print(f"  {n:14s} {v:6.2f} {c:9,.0f}s")
+        print(f"  {n:14s} {v:6.2f} {c:9,.0f}s  rank {RK[n]}")
 
 
 if __name__ == "__main__": main()

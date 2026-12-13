@@ -137,14 +137,17 @@ Reg   := MOOTREG=$(HOME)/gits/moot
 
 allfigs: ## the two overview figures: whole corpus, one axis, no groups
 	python3 -B allplot.py cls $(Paper)/ens-all-cls.png \
-	  runs/nose39-yue.txt runs/se61-yue.txt
+	  runs/nose39-yue.txt runs/se61-yue.txt \
+	  runs/nose39-fmap.txt runs/se61-fmap.txt
 	python3 -B allplot.py reg $(Paper)/ens-all-reg.png \
-	  runs/reg56.csv runs/sereg.csv
+	  runs/reg56.csv runs/sereg.csv \
+	  runs/reg56-fmap.csv runs/sereg-fmap.csv
 
 Active := runs/active-lua.txt runs/active-secs-heavy.txt
 
 actfig: ## the optimizer figure, in the same layout as Figs 2 and 3
-	python3 -B allplot.py act $(Paper)/ens-active.png $(Active)
+	python3 -B allplot.py act $(Paper)/ens-active.png $(Active) \
+	  runs/active-secs-tree.txt
 
 pricetex: ## the price-per-point table
 	python3 -B price.py > $(Paper)/price.tex
