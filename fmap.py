@@ -5,9 +5,9 @@ columns; one learner for classification and for regression.
 
 cap   : keep few training rows (tree.py's capped): CAP per class when
         classifying, RCAP in all when regressing.
-weigh : score each column by how much its bins say about the target:
-        mutual information with the class, or the share of the numeric
-        target's variance the bins explain. Distance is over tree.py's
+weigh : regressing, score each column by the share of the numeric
+        target's variance its bins explain (classifying, all columns
+        weigh the same). Distance is over tree.py's
         bin labels: numerics differ by (a-b)/(bins-1), symbols by
         same-or-not.
 voter : 30 times: take half the capped rows; draw sqrt(|x|) columns, in
@@ -26,7 +26,9 @@ What was tried and dropped, each for no loss in AUC over 98 data sets:
 two far poles chosen from 20 random pairs (any one row does as well);
 1nn inside the leaf (the leaf's class shares do as well, with no
 distance computed); a sample to build the index and a second pass to
-fill it (the cap makes the rows few enough to index them all).
+fill it (the cap makes the rows few enough to index them all);
+weighing columns by their mutual information with the class (80.95
+AUC weighted, 80.77 not; 21 sets better, 15 worse, 62 tied).
 What was tried and kept: without its own index and its own columns per
 voter the ensemble is no better than one tree (72 AUC, not 81).
 Regression is not so forgiving: a leaf's mean y is far worse than its
@@ -42,20 +44,11 @@ usage: pypy3 -B fmap.py --replay F.dat [k n]     AUCs on recorded folds
 # (c) 2026 Tim Menzies <timm@ieee.org>, MIT license
 import sys, time, random
 from collections import Counter
-from math import ceil, log, sqrt
+from math import ceil, sqrt
 from tree import the, Sym, capped, aucs, srand
 from tree_eg import foldsof, mootdir, datroot, goalcol, mae
 
 VOTERS, CAP, RCAP = 30, 200, 1000
-
-
-def mutual(rows, c, kl):
-  "Mutual information between column c's bin and the class."
-  n, kb, ky = len(rows), Counter(), Counter()
-  kby = Counter((r.labels[c], r.labels[kl]) for r in rows)
-  for (b, y), m in kby.items(): kb[b] += m; ky[y] += m
-  return sum(m / n * log(m * n / (kb[b] * ky[y]))
-             for (b, y), m in kby.items())
 
 
 def eta(rows, c, y):
@@ -116,7 +109,7 @@ def classify(tb, train, tests, rnd):
   kl, z = tb.cols.klass.at, scales(tb)
   y = lambda r: r.labels[kl]
   train = capped(train, y, CAP, True)
-  w = {c: mutual(train, c, kl) + 1e-3 for c in z}
+  w = {c: 1 for c in z}
   share = lambda rows: {k: m / len(rows)
                         for k, m in Counter(map(y, rows)).items()}
   out = [[0] * tb.nk for _ in tests]

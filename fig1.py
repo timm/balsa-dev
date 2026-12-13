@@ -50,7 +50,7 @@ VGap = 0.95          # ... and between the two rows
 OPT = ("shuffle", "label", "acquire", "byKnn", "scorer", "optimize")
 # 1nn(30), Fig 2's other learner: fmap.py less its replay rig and its
 # table writers.  It too leans on tree.py (bins, capped), counted above.
-NN = ("mutual", "eta", "distance", "grow", "fmap", "scales", "classify",
+NN = ("eta", "distance", "grow", "fmap", "scales", "classify",
       "regress")
 
 

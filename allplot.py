@@ -178,20 +178,46 @@ def main():
     # bunched at the top, so they say what they say in half the room;
     # 2c's cross constantly and need all of it.  The three still sum to
     # what one height times three would have been.
+    # The sd gets its own bar panel under the curves, on the SAME scale:
+    # ten points of sd stand as tall on the page as ten points of mean.
+    # So the two panels' heights are in the ratio of their y ranges.
+    LO, HI = (0, 100) if mode in ("cls", "act", "abl") else (-45, 100)
+    sdmax = max(v for v in sd.values() if v == v)
+    SDHI = 10 * int(sdmax / 10 + 1)
+    R, S = HI - LO, SDHI
     HGT = {"cls": 3.3, "reg": 3.3, "act": 3.3}.get(mode, 3.5)
-    fig = plt.figure(figsize=(14.3, HGT))
+    HGT *= (R + S) / R
+    # the key's heading once hung past its right edge; now it does not,
+    # and the width it held goes to white space either side of the
+    # curves.  The figure widens with the gaps, so every panel keeps
+    # its size on paper.
+    GAP1, GAP2, VW = 5.6, 3.0, 9.76
+    fig = plt.figure(figsize=(14.3 * (32.8 + GAP1 + GAP2) / 37.1, HGT))
     gs = fig.add_gridspec(1, 5, wspace=0,
-                          width_ratios=[7.2, 2.8, 17.6, 0.5, 9.0])
+                          width_ratios=[7.2, GAP1, 15.84, GAP2, VW])
     bx, ax = fig.add_subplot(gs[0]), fig.add_subplot(gs[2])
     vx = fig.add_subplot(gs[4])
+    # made outside the gridspec (tight_layout cannot place it), then
+    # cut from the bottom of the curves' cell once the layout settles
+    sx = fig.add_axes([0, 0, 1, 1], sharex=ax)
+    sx.set_in_layout(False)
 
-    for a in ORDER:
+    bw = .8 / len(ORDER)
+    for k, a in enumerate(ORDER):
         c, m = INK[a]
         ms = 3.4 if len(sets) < 80 else 2.4
         ax.plot(xs, [mu[(s, a)] for s in sets], color=c, marker=m, lw=1.8, ms=ms)
-        ax.plot(xs, [sd[(s, a)] for s in sets], color=c, ls="--", lw=1.4,
-                marker=m, ms=ms * .6)
+        sx.bar(xs - .4 + bw * (k + .5), [sd[(s, a)] for s in sets],
+               width=bw, color=c, lw=0)
 
+    _st = 10 if SDHI <= 30 else 20
+    sx.set_ylim(0, SDHI); sx.set_yticks(range(_st, SDHI + 1, _st))
+    sx.invert_yaxis()                  # hangs down from the curves
+    sx.set_ylabel("sd", fontsize=FS["lab"])
+    sx.tick_params(axis="y", labelsize=FS["tick"])
+    sx.grid(axis="y", color="#ddd"); sx.set_axisbelow(True)
+    sx.set_facecolor("#fcfcfa")
+    for s_ in ("bottom", "right"): sx.spines[s_].set_visible(False)
     if mode in ("cls", "act", "abl"):
         ax.set_ylim(0, 100); ax.set_yticks(range(0, 101, 20))
         ax.set_yticks(range(10, 100, 20), minor=True)
@@ -204,17 +230,18 @@ def main():
         ax.set_yticks(range(-40, 101, 20))
         ax.set_yticks(range(-30, 100, 20), minor=True)
         ax.axhline(0, color="#999", lw=1.4, ls=(0, (6, 4)))
-        ax.set_ylabel("gain = 100(1 - MAE/MAE(mean))", fontsize=FS["lab"])
+        ax.set_ylabel("gain =\n100(1 - MAE/MAE(mean))", fontsize=FS["lab"])
     ax.tick_params(axis="y", which="minor", length=0)
     ax.grid(axis="y", which="major", color="#ddd")
     ax.grid(axis="y", which="minor", color="#b0b0b0", ls=(0, (4, 4)), lw=1)
     ax.tick_params(axis="y", labelsize=FS["tick"])
     ax.set_xlim(-1, len(sets))
     ax.set_xticks([])
+    sx.tick_params(axis="x", length=0)
     miss = sum(1 for s in sets if mu[(s, SORT)] != mu[(s, SORT)])
     TASK = {"cls": "classification", "reg": "regression"}.get(mode,
                                                               "optimization")
-    ax.set_xlabel(f"{len(sets)} {TASK} data sets, ordered by {SORT}'s mean"
+    sx.set_xlabel(f"{len(sets)} {TASK} data sets, ordered by {SORT}'s mean"
                   + (f" ({miss} it did not run come last)" if miss else ""),
                   fontsize=FS["lab"])
     for s_ in ("top", "right"): ax.spines[s_].set_visible(False)
@@ -293,23 +320,24 @@ def main():
     NW = 3.3 * max(len(n) for n, *_ in tv)
     X1, XR = NW + 7, NW + 30          # solid swatch, and the rank
     X2 = XR + 22                       # the mean
-    X3, X4 = X2 + 5, X2 + 54           # dashed swatch, and secs/unit
+    X3, X4 = X2 + 20, X2 + 62          # mean sd, and secs/unit
     # One row spacing for all three panels, in INCHES.  A fixed span in
     # axis units was right while every panel was the same height; now
     # they are not, and a tall panel stretched its rows apart.  Scaling
     # the span with the height keeps the gap constant on paper.
     SPAN, TOP = 9.05 * HGT / 3.5, len(tv) + 2.05
-    vx.set_xlim(0, X4 + 1.5); vx.set_ylim(TOP - SPAN, TOP)
+    XHI, XLO = X4 + 1.5, 0
+    vx.set_xlim(XLO, XHI); vx.set_ylim(TOP - SPAN, TOP)
     vx.set_xticks([]); vx.set_yticks([])
     mono2 = dict(family="monospace", fontsize=FS["mono"] - 1)
     hd = dict(family="monospace", fontsize=FS["mono"] - 3, color="#555")
-    UNIT = {"cls": "AUC", "reg": "err"}.get(mode, "win")
-    header_y = len(tv) - .20
-    vx.text(X2, header_y, "mean", ha="right", va="center", **hd)
-    vx.text(XR, header_y, "rank", ha="right", va="center", **hd)
-    vx.text(X3 + 3, header_y, "sd", ha="center", va="center", **hd)
-    vx.text(X4, header_y, "$\\Delta$secs",
-            ha="right", va="center", **hd)
+    UNIT = {"cls": "AUC", "reg": "gain"}.get(mode, "win")
+    header_y = len(tv) - .55          # headings sit on one baseline;
+    hb = dict(ha="right", va="bottom", **hd)   # two-line ones grow up
+    vx.text(X2, header_y, f"mean\n{UNIT}", **hb)
+    vx.text(XR, header_y, "rank", **hb)
+    vx.text(X3, header_y, "mean\nsd", **hb)
+    vx.text(X4, header_y, "$\\Delta$secs", **hb)
     # every row priced the same way: its total seconds over the points it
     # Each row is priced against the row ABOVE it: the extra seconds it
     # costs over the best cheaper alternative, divided by the extra
@@ -337,7 +365,7 @@ def main():
         vx.plot(X1 + 5, y, mk, color=col, ms=5)
         vx.text(X2, y, f"{v:.{DP}f}", ha="right", va="center", **mono2)
         vx.text(XR, y, str(RK[n]), ha="right", va="center", **mono2)
-        vx.plot([X3, X3 + 10], [y, y], color=col, lw=1.8, ls="--")
+        vx.text(X3, y, f"{sv:.{DP}f}", ha="right", va="center", **mono2)
         _c = vx.text(X4, y, cell, ha="right", va="center", **mono2)
         if n.endswith("TabICL"):            # the one being pointed at
             _c.set_bbox(dict(boxstyle="round,pad=.28", fc="none",
@@ -346,7 +374,7 @@ def main():
     HEADS.append((vx, "VALUE (COST per BENEFIT)",
                   "extra seconds over the row above:\n"
                   "(smaller is better)",
-                  (X4 - 30) / (X4 + 1.5), "left"))
+                  (X4 - XLO) / (XHI - XLO), "right"))
     # the two annotations the argument rests on, in the space under the
     # key: what we suggest, and what the alternative costs
     _ann = dict(fontsize=FS["mono"] - 1, family="monospace",
@@ -356,17 +384,14 @@ def main():
     if price_box is not None:
         fig.canvas.draw()
         valuable = vx.annotate(
-                "valuable ?", xy=(1, .5), xycoords=price_box,
-                xytext=(X4 + 13, -3.4), textcoords="data",
+                "valuable ?", xy=(1, 0), xycoords=price_box,
+                xytext=(-8, -62), textcoords="offset points",
                 ha="right", va="center",
                 color="white", weight="bold",
                 family="monospace", fontsize=FS["mono"] + 4,
                 annotation_clip=False,
                 bbox=dict(boxstyle="round,pad=.42", fc="#b03020",
-                          ec="none"),
-                arrowprops=dict(arrowstyle="->", color="#b03020",
-                                lw=1.5, shrinkA=10, shrinkB=6,
-                                connectionstyle="angle3,angleA=90,angleB=0"))
+                          ec="none"))
     vx.set_facecolor("#fcfcfa")
     for s_ in vx.spines.values(): s_.set_visible(False)
 
@@ -383,8 +408,10 @@ def main():
     w    = ax.yaxis.label.get_window_extent(rend).width
     bars = bx.get_tightbbox(rend).x1
     tick = min(t.get_window_extent(rend).x0 for t in ax.get_yticklabels())
-    ax.yaxis.set_label_coords(ax.transAxes.inverted().transform(
-        (max(bars + 8 + w / 2, tick + 7 - w / 2), 0))[0], .5)
+    _lx = ax.transAxes.inverted().transform(
+        (max(bars + 8 + w / 2, tick + 7 - w / 2), 0))[0]
+    ax.yaxis.set_label_coords(_lx, .5)
+    sx.yaxis.set_label_coords(_lx, .5)
     fig.canvas.draw()
     # Row spacing from the axes' REAL height, not the figure's: the
     # column headings take a slice off the top, so a span computed from
@@ -399,10 +426,16 @@ def main():
     # shrunk to clear text that belongs to a different panel.  Drop the
     # curves' floor to just above their OWN x label instead.  The three
     # panels no longer share a baseline, which is a cost worth paying.
-    _p, _lab = ax.get_position(), ax.xaxis.label.get_window_extent(rend)
-    _floor = fig.transFigure.inverted().transform((0, _lab.y0))[1] - .012
-    if _floor < _p.y0:
-        ax.set_position([_p.x0, _floor, _p.width, _p.y1 - _floor])
+    # The curves and the sd bars split what is left in the ratio of
+    # their y ranges, so one point is one height in both.
+    _p = ax.get_position()
+    _lab = fig.transFigure.inverted().transform(
+        (0, sx.xaxis.label.get_window_extent(rend).height))[1]
+    _y0, _gap = _p.y0 + _lab + .01, .012
+    _tot = _p.y1 - _y0 - _gap
+    _ah = _tot * R / (R + S)
+    ax.set_position([_p.x0, _p.y1 - _ah, _p.width, _ah])
+    sx.set_position([_p.x0, _y0, _p.width, _tot - _ah])
 
     # headings in FIGURE coordinates, on one baseline: as axes-relative
     # text they sat at three different heights and each reserved space
@@ -428,14 +461,17 @@ def main():
     _vh = vx.get_position().height * fig.get_figheight()
     vx.set_ylim(TOP - max(_vh / 0.23, len(tv) + 2.4), TOP)
     if valuable is not None:
+        # the arrow leaves the box's top edge straight under the price,
+        # so it is one vertical line however the two boxes are sized
         fig.canvas.draw()
-        renderer = fig.canvas.get_renderer()
-        right = (fig.get_tightbbox(renderer).x1 - .08) * fig.dpi
-        box_right = valuable.get_bbox_patch().get_window_extent(renderer).x1
-        x, y = valuable.get_position()
-        px, py = vx.transData.transform((x, y))
-        x, _ = vx.transData.inverted().transform((px + right - box_right, py))
-        valuable.set_position((x, y))
+        rend = fig.canvas.get_renderer()
+        vb = valuable.get_bbox_patch().get_window_extent(rend)
+        pb = price_box.get_window_extent(rend)
+        vx.annotate("", xy=(.5, 0), xycoords=price_box,
+                    xytext=(0, (vb.y1 - pb.y0) * 72 / fig.dpi),
+                    textcoords="offset points", annotation_clip=False,
+                    arrowprops=dict(arrowstyle="->", color="#b03020",
+                                    lw=1.5, shrinkA=0, shrinkB=3))
     plt.savefig(out, dpi=200, bbox_inches="tight", pad_inches=.02)
     plt.savefig(out.rsplit(".", 1)[0] + ".pdf",
                 bbox_inches="tight", pad_inches=.02)
