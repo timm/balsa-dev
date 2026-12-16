@@ -1,0 +1,3 @@
+#data fmap1all
+#secs (all data) 29.6
+#note secs raw (FMAP_VOTERS=1 FMAP_ALLCOLS=1), scaled by the same 97.1/95.0 factor as the fmap30 rows: measured 29.0 s (reg56) + 57.0 s (sereg). Re-time everything together before publishing.

@@ -42,13 +42,18 @@ usage: pypy3 -B fmap.py --replay F.dat [k n]     AUCs on recorded folds
        python3 -B fmap.py --regtable part ...       parts -> a csv
 """
 # (c) 2026 Tim Menzies <timm@ieee.org>, MIT license
-import sys, time, random
+import os, sys, time, random
 from collections import Counter
 from math import ceil, sqrt
 from tree import the, Sym, capped, aucs, srand
 from tree_eg import foldsof, mootdir, datroot, goalcol, mae
 
-VOTERS, CAP, RCAP = 30, 200, 1000
+# VOTERS is settable so 1nn(1) can be run against the same folds:
+#   FMAP_VOTERS=1 python3 -B fmap.py --replay ...
+VOTERS = int(os.environ.get("FMAP_VOTERS", 30))
+TAG    = "fmap%d%s" % (VOTERS,
+                       "all" if os.environ.get("FMAP_ALLCOLS") else "")
+CAP, RCAP = 200, 1000
 
 
 def eta(rows, c, y):
@@ -89,7 +94,9 @@ def fmap(z, w, train, tests, stop, leaf, rnd):
   "Thirty times: for each test row, yield (its number, the leaf it finds)."
   for _ in range(VOTERS):
     cols = sorted(z, key=lambda c: rnd.random() ** (1 / w[c]))
-    dist = distance([(c, z[c]) for c in cols[-ceil(sqrt(len(z))):]])
+    # FMAP_ALLCOLS=1: index on every x column, not sqrt(|x|) of them
+    keep = len(z) if os.environ.get("FMAP_ALLCOLS") else ceil(sqrt(len(z)))
+    dist = distance([(c, z[c]) for c in cols[-keep:]])
     root = grow(rnd.sample(train, len(train) // 2), dist, stop, leaf, rnd)
     for j, t in enumerate(tests):
       node = root
@@ -176,16 +183,16 @@ def table(old, parts):
       f, auc, s, _ = l.split("|")
       F.setdefault(f, []).append("%.1f" % float(auc))
       secs += float(s)
-  print("#data fmap30\n#secs (all data) %.1f" % secs)
+  print("#data %s\n#secs (all data) %.1f" % (TAG, secs))
   for f in dict.fromkeys(l.split()[1] for l in open(old)
                          if l.startswith("%folds")):
-    print("%folds", f, "fmap30", *F[f])
+    print("%folds", f, TAG, *F[f])
 
 
 def regtable(parts):
   "Regreplay lines -> the csv allplot.py reads; total secs to stderr."
   n, secs = Counter(), 0.0
-  print("data,fold,rel_fmap30")
+  print("data,fold,rel_" + TAG)
   for p in parts:
     for l in open(p):
       f, a, s, _ = l.split("|")

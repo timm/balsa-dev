@@ -32,6 +32,7 @@ usage: allplot.py cls OUT.png runs/nose39-yue.txt runs/se61-yue.txt
        allplot.py act OUT.png runs/active*.txt
 """
 import csv, os, sys, statistics as st
+import re
 import matplotlib; matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
@@ -44,13 +45,13 @@ INK = {"tree":  ("#2ca02c", "^"), "lgbm(100)": ("#2a6fdb", "o"),
        "acq:tree":   ("#2ca02c", "^"), "acq:lgbm(100)": ("#2a6fdb", "o"),
        "acq:balsa(30)":  ("#e8613c", "s"), "acq:1nn":       ("#7b3fa0", "P"),
        "acq:TabICL":    ("#000000", "D"), "rand:1nn":      ("#17a9b8", "v"),
-       "1nn(30)":  ("#7b3fa0", "P")}
+       "1nn(30)":  ("#7b3fa0", "P"), "1nn(1)": ("#c48ad6", "x")}
 ORDER = ["tree", "lgbm(100)", "balsa(30)", "TabICL"]
 # 1nn(30): thirty 1nn voters, each with its own columns, rows and
 # index (fmap.py). balsa(30) is recorded but no longer drawn here:
 # lgbm(100) stands as the tree ensemble.
-REGORDER = ["tree", "1nn(30)", "lgbm(100)", "TabICL"]
-CLSORDER = ["tree", "1nn(30)", "lgbm(100)", "TabICL"]
+REGORDER = ["tree", "1nn(1)", "1nn(30)", "lgbm(100)", "TabICL"]
+CLSORDER = ["tree", "1nn(1)", "1nn(30)", "lgbm(100)", "TabICL"]
 # `random` -- the same budget spent with no model -- is the floor these
 # are judged against, and sec:active reports it; it is kept out of the
 # figure, where six lines were two too many to follow.
@@ -72,7 +73,8 @@ def spread(v):
 def read_cls(paths):
     "set -> treatment -> folds, plus total seconds per treatment."
     key = {"1:q16": "tree", "n30": "balsa(30)",
-           "lgbm": "lgbm(100)", "tabicl": "TabICL", "fmap30": "1nn(30)"}
+           "lgbm": "lgbm(100)", "tabicl": "TabICL", "fmap30": "1nn(30)",
+           "fmap1all": "1nn(1)"}
     F, secs = {}, dict.fromkeys(CLSORDER, 0.0)
     for p in paths:
         L = open(p).read().splitlines()
@@ -110,7 +112,7 @@ def read_reg(paths):
     key = {"tree1": "tree", "tree30": "balsa(30)",
            "tree(1)": "tree", "tree(30)": "balsa(30)",
            "lgbm": "lgbm(100)", "tabicl": "TabICL",
-           "fmap30": "1nn(30)"}
+           "fmap30": "1nn(30)", "fmap1all": "1nn(1)"}
     F, secs = {}, dict.fromkeys(REGORDER, 0.0)
     for p in paths:
         for r in csv.DictReader(open(p)):
@@ -131,6 +133,28 @@ def read_reg(paths):
                 if line.startswith("#secs"):
                     secs["TabICL"] += float(line.split()[-1])
     return F, secs
+
+
+# The optimization sets name their corpus directory instead of carrying
+# an "se/" prefix: configurable systems, configuration spaces and process
+# models are SE; sales, health, financial, behaviour, RL and the synthetic
+# test sets are not.
+SEDIRS = ("config/", "systems/", "process/", "binary_config/", "se/")
+
+
+def se_sets(paths):
+    """Which data sets came from the SE corpus.  Classification names
+    carry an "se/" prefix; regression names do not, so those are known
+    only by the file they were read from (sereg*, se61*); optimization
+    names are known by their corpus directory (SEDIRS)."""
+    out = set()
+    for p in paths:
+        if not os.path.basename(p).startswith("se"): continue
+        if p.endswith(".csv"):
+            out |= {r["data"] for r in csv.DictReader(open(p))}
+        else:
+            out |= {l.split()[1] for l in open(p) if l.startswith("%folds")}
+    return out
 
 
 def main():
@@ -172,7 +196,22 @@ def main():
         w = mu[(s, FALL)]
         return (1, -w if hi else w)
     sets = sorted(F, key=key)
-    xs = np.arange(len(sets))
+    # SPLITSE: one panel, two blocks.  The cost box and the key still
+    # speak for the whole corpus; only the curves are cut in two, so
+    # SE and non-SE behaviour can be read against one legend.
+    SPLIT = None
+    _se = se_sets(paths) | {s_ for s_ in F
+                            if s_.startswith(SEDIRS)}
+    if os.getenv("SPLITSE") and _se and len(_se) < len(F):
+        left  = [s_ for s_ in sets if s_ not in _se]
+        right = [s_ for s_ in sets if s_ in _se]
+        sets, SPLIT = left + right, len(left)
+    # a gap in x, and the curves drawn per block, so no line crosses the
+    # divide.  Joining them drew a cliff that is an artefact of the sort,
+    # not a result.
+    GAPW = max(4.0, len(sets) * .055)
+    xs = np.arange(len(sets), dtype=float)
+    if SPLIT: xs[SPLIT:] += GAPW
 
     # Panel heights differ on purpose.  2a's curves are smooth and
     # bunched at the top, so they say what they say in half the room;
@@ -191,10 +230,15 @@ def main():
     # and the width it held goes to white space either side of the
     # curves.  The figure widens with the gaps, so every panel keeps
     # its size on paper.
-    GAP1, GAP2, VW = 5.6, 3.0, 9.76
+    GAP1, GAP2, VW = 4.0, 1.2, 9.76
+    # BW: the cost panel is a tall rectangle, not a square.  Narrowing
+    # it hands 2.7 units of width to the curves, which is where the
+    # reading happens.  Area-proportionality survives because the
+    # nested sides below are scaled by BW too.
+    BW = 1.0
     fig = plt.figure(figsize=(14.3 * (32.8 + GAP1 + GAP2) / 37.1, HGT))
     gs = fig.add_gridspec(1, 5, wspace=0,
-                          width_ratios=[7.2, GAP1, 15.84, GAP2, VW])
+                          width_ratios=[7.2, GAP1, 20.24, GAP2, VW])
     bx, ax = fig.add_subplot(gs[0]), fig.add_subplot(gs[2])
     vx = fig.add_subplot(gs[4])
     # made outside the gridspec (tight_layout cannot place it), then
@@ -206,7 +250,10 @@ def main():
     for k, a in enumerate(ORDER):
         c, m = INK[a]
         ms = 3.4 if len(sets) < 80 else 2.4
-        ax.plot(xs, [mu[(s, a)] for s in sets], color=c, marker=m, lw=1.8, ms=ms)
+        for lo, hi in (((0, SPLIT), (SPLIT, len(sets))) if SPLIT
+                       else ((0, len(sets)),)):
+            ax.plot(xs[lo:hi], [mu[(s, a)] for s in sets[lo:hi]],
+                    color=c, marker=m, lw=1.8, ms=ms)
         sx.bar(xs - .4 + bw * (k + .5), [sd[(s, a)] for s in sets],
                width=bw, color=c, lw=0)
 
@@ -219,8 +266,12 @@ def main():
     sx.set_facecolor("#fcfcfa")
     for s_ in ("bottom", "right"): sx.spines[s_].set_visible(False)
     if mode in ("cls", "act", "abl"):
-        ax.set_ylim(0, 100); ax.set_yticks(range(0, 101, 20))
-        ax.set_yticks(range(10, 100, 20), minor=True)
+        # 50..100: no data set's mean falls below 50 (lowest is 50.4), so
+        # nothing is clipped and the curves get twice the vertical room
+        lo = 50 if mode == "cls" else 0
+        ax.set_ylim(lo, 100); ax.set_yticks(range(lo, 101, 10 if lo else 20))
+        ax.set_yticks(range(lo + 5, 100, 10) if lo else range(10, 100, 20),
+                      minor=True)
         # 2b's label already defines err, so 2c's should define win
         ax.set_ylabel("AUC" if mode == "cls" else
                       r"win = 100($\mu$-y) / ($\mu$-min)",
@@ -241,7 +292,18 @@ def main():
     miss = sum(1 for s in sets if mu[(s, SORT)] != mu[(s, SORT)])
     TASK = {"cls": "classification", "reg": "regression"}.get(mode,
                                                               "optimization")
+    if SPLIT:
+        _mid = (xs[SPLIT - 1] + xs[SPLIT]) / 2
+        for _a in (ax, sx):
+            _a.axvline(_mid, color="#333", lw=1.1, ls=(0, (4, 3)),
+                       zorder=5)
+        _yl = ax.get_ylim()[1]
+        for _x, _n, _t in ((xs[:SPLIT].mean(), SPLIT, "non-SE"),
+                           (xs[SPLIT:].mean(), len(sets) - SPLIT, "SE")):
+            ax.text(_x, _yl, f"{_t} ({_n})", ha="center", va="bottom",
+                    fontsize=FS["lab"] - 1, weight="bold", color="#333")
     sx.set_xlabel(f"{len(sets)} {TASK} data sets, ordered by {SORT}'s mean"
+                  + (", within each block" if SPLIT else "")
                   + (f" ({miss} it did not run come last)" if miss else ""),
                   fontsize=FS["lab"])
     for s_ in ("top", "right"): ax.spines[s_].set_visible(False)
@@ -255,24 +317,26 @@ def main():
                 reverse=True)
     big, bign, bigc = bt[0]
     bx.set_aspect("equal", adjustable="box")
-    bx.set_xlim(0, 1.02); bx.set_ylim(0, 1.02)
-    bx.add_patch(plt.Rectangle((0, 0), 1, 1, fc=bigc, ec=bigc))
+    bx.set_xlim(0, BW * 1.02); bx.set_ylim(0, 1.02)
+    bx.add_patch(plt.Rectangle((0, 0), BW, 1, fc=bigc, ec=bigc))
     short = lambda n: n[4:] if n.startswith("acq:") else n
     bx.text(.96, .96, f"{short(bign)}\n{big:,.0f}s", ha="right", va="top",
             color="white", weight="bold", fontsize=FS["bar"] - 1,
             linespacing=1.15)
-    y0 = .82 if len(bt) > 4 else .72    # three labels start lower, so
+    y0 = .74 if len(bt) > 4 else .72    # four labels start lower, so
     # the TabICL name stands alone in the top-right
-    label_step = .27 if mode == "act" else .17
-    dx = 0.05                           # inset from the big square's
+    label_step = (.27 if mode == "act" else .17) * BW
+    dx = 0.05 * BW                      # inset from the big square's
     for k, (c_, a, col) in enumerate(bt[1:]):   # edges, so the specks
-        r = (c_ / big) ** .5                    # stand clear of them
+        r = (c_ / big * BW) ** .5               # stand clear of them
         bx.add_patch(plt.Rectangle((dx, .05), r, r, fc=col,
                                    ec="white", lw=.6))
         # labels stack top-left; every arrow leaves the label's LEFT
         # edge (relpos), so no arrow ever crosses the text column
-        bx.annotate(f"{a}\n{c_:,.0f}s", xy=(dx + r * .5, r + .05),
-                    xytext=(dx + r * .5 if k == 0 else .06 + label_step * k,
+        # a trailing "(100)" goes on its own line: the box is narrow
+        _nm = a if BW > .8 else re.sub(r"(\(\d+\))$", r"\n\1", a)
+        bx.annotate(f"{_nm}\n{c_:,.0f}s", xy=(dx + r * .5, r + .05),
+                    xytext=(dx + r * .5 if k == 0 else .06 * BW + label_step * k,
                             y0 - .20 * k), color="white",
                     fontsize=FS["bar"] - (4.5 if mode == "act" else 2.5),
                     va="center", weight="bold",
@@ -280,7 +344,7 @@ def main():
                     arrowprops=dict(arrowstyle="->", color="white",
                                     lw=.6, shrinkA=4, shrinkB=5,
                                     relpos=(0, .5)))
-        dx += r + .04
+        dx += r + .04 * BW
     bx.set_xticks([]); bx.set_yticks([])
     HEADS = [(bx, "COST", "(seconds)", .5, "center")]
     bx.set_facecolor("#fcfcfa")
@@ -431,10 +495,13 @@ def main():
     _p = ax.get_position()
     _lab = fig.transFigure.inverted().transform(
         (0, sx.xaxis.label.get_window_extent(rend).height))[1]
-    _y0, _gap = _p.y0 + _lab + .01, .012
-    _tot = _p.y1 - _y0 - _gap
+    _y0, _gap = _p.y0 + _lab + .035, .012
+    # headroom: the block names sit on the panel's top edge, so when the
+    # curves are split the whole stack drops a little to let them breathe
+    _head = .055 if SPLIT else 0
+    _tot = _p.y1 - _y0 - _gap - _head
     _ah = _tot * R / (R + S)
-    ax.set_position([_p.x0, _p.y1 - _ah, _p.width, _ah])
+    ax.set_position([_p.x0, _p.y1 - _head - _ah, _p.width, _ah])
     sx.set_position([_p.x0, _y0, _p.width, _tot - _ah])
 
     # headings in FIGURE coordinates, on one baseline: as axes-relative
