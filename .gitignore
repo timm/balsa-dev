@@ -7,3 +7,4 @@ notbad/map*.log
 notbad/*.aux
 notbad/*.log
 notbad/*.out
+runs/fig6/*.log

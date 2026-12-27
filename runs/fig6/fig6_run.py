@@ -34,20 +34,54 @@ def xbins(data, bins=5):               # == enuf-dev data.xbins
 # outside a top bin gets that bin's representative value. A numeric
 # bin writes the median label value inside it (its edges can be
 # +-BIG, which are not writable values).
-def enuf(data, lab, top=4, perCol=False):
+def enuf(data, lab, top=4, perCol=False, how="cont", eps=0):
+  """how=cont: a bin scores the summed (d2h - mean) of its rows.
+  how=br:  cut the labels into sqrt(n) best and the rest; a bin
+           scores by how over-represented best is in it.
+  eps>0:   keep every bin at least eps of the strongest, instead of
+           a hard top-`top` cut."""
   bins = {b: 0 for b in xbins(data)}
-  ds = [(lab.d2h(r), r) for r in lab.rows]
-  mu = sum(d for d, _ in ds) / len(ds)
-  for d, row in ds:
+  ds = sorted(((lab.d2h(r), r) for r in lab.rows), key=lambda z: z[0])
+  if how == "br2":
+    # both ways: each rest row is scored against best's middle, each
+    # best row against rest's middle, and each side is divided by its
+    # own size so the two groups weigh the same.  Lower = more best.
+    import statistics as sx
+    nb = max(1, int(len(ds) ** .5))
+    best = [r for _, r in ds[:nb]]; rest = [r for _, r in ds[nb:]]
+    if not rest: rest = best
+    mb = sx.median([lab.d2h(r) for r in best])
+    mr = sx.median([lab.d2h(r) for r in rest])
     for at, lo, hi in bins:
-      if within(row[at], lo, hi):
-        bins[(at, lo, hi)] += d - mu
+      a = sum(lab.d2h(r) - mb for r in rest if within(r[at], lo, hi)) / len(rest)
+      b = sum(lab.d2h(r) - mr for r in best if within(r[at], lo, hi)) / len(best)
+      bins[(at, lo, hi)] = a + b      # rest pushes up, best pulls down
+  elif how == "br":
+    import math
+    nb = max(1, int(math.sqrt(len(ds))))
+    best = [r for _, r in ds[:nb]]; rest = [r for _, r in ds[nb:]]
+    nr = len(rest) or 1
+    for at, lo, hi in bins:
+      inb = sum(1 for r in best if within(r[at], lo, hi))
+      inr = sum(1 for r in rest if within(r[at], lo, hi))
+      bins[(at, lo, hi)] = -(inb / nb - inr / nr)
+  else:
+    mu = sum(d for d, _ in ds) / len(ds)
+    for d, row in ds:
+      for at, lo, hi in bins:
+        if within(row[at], lo, hi):
+          bins[(at, lo, hi)] += d - mu
   bests = sorted(bins.items(), key=lambda z: z[1])
   if perCol:            # one rule per column, as notbad2's picks() does:
     seen = set()        # k rules then really are k changes
     bests = [b for b in bests
              if not (b[0][0] in seen or seen.add(b[0][0]))]
-  bests = bests[:top]
+  if eps:
+    big = max(abs(v) for _, v in bests) or 1
+    bests = [b for b in bests if b[1] < 0 and abs(b[1]) >= eps * big][:12]
+  else:
+    bests = bests[:top]
+  if not bests: bests = sorted(bins.items(), key=lambda z: z[1])[:top]
   val = {}
   for (at, lo, hi), _ in bests:
     if lo == hi:
@@ -115,6 +149,19 @@ if __name__ == "__main__":
          if mode == "ksweep1" else
          shootout(data, {"enuf": (enuf, lambda d: 4)}, labels=45)
          if mode == "enuf" else
+         shootout(data, {
+           "cont.top": (enuf, lambda d: 4),
+           "cont.eps": ((lambda d, l: enuf(d, l, 4, False, "cont", .1)),
+                        lambda d: 99),
+           "br.top":   ((lambda d, l: enuf(d, l, 4, False, "br")),
+                        lambda d: 4),
+           "br.eps":   ((lambda d, l: enuf(d, l, 4, False, "br", .1)),
+                        lambda d: 99),
+           "br2.top":  ((lambda d, l: enuf(d, l, 4, False, "br2")),
+                        lambda d: 4),
+           "br2.eps":  ((lambda d, l: enuf(d, l, 4, False, "br2", .1)),
+                        lambda d: 99)}, labels=45)
+         if mode == "enuf2" else
          shootout(data, {"tabicl": (tabicl, k4or8)})
          if mode == "tabicl" else
          shootout(data, {"nsga3": (nsga3, k4or8)})

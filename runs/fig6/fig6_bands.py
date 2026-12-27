@@ -30,14 +30,22 @@ for f in glob.glob(f"{HERE}/fig6_*.txt"):
 R = _rank({p: [-g for g in gs] for p, gs in G.items()})
 def q(gs, pct):
   gs = sorted(gs); return gs[int(pct * (len(gs) - 1))]
-mu  = {p: q(gs, .50) for p, gs in G.items()}   # the median
-q25 = {p: q(gs, .30) for p, gs in G.items()}
-q75 = {p: q(gs, .70) for p, gs in G.items()}
+# mean, with half a standard deviation either side: the bar spans one
+# sd in total, symmetric about the mean.  It is the spread ACROSS data
+# sets, not the error of the mean, so it says how differently these
+# planners behave from table to table.
+mean = lambda gs: sum(gs) / len(gs)
+def sd(gs):
+  m = mean(gs)
+  return (sum((g - m) ** 2 for g in gs) / max(1, len(gs) - 1)) ** .5
+mu  = {p: mean(gs) for p, gs in G.items()}
+q25 = {p: mean(gs) - .5 * sd(gs) for p, gs in G.items()}
+q75 = {p: mean(gs) + .5 * sd(gs) for p, gs in G.items()}
 secs = {p: sum(ts) / len(ts) for p, ts in T.items()}
 order = sorted(G, key=lambda p: (R[p], -mu[p]))
 
 # below the line: the bigger label budgets. Not ranked, not compared --
-# 12 sets only, so their medians do not sit on the others' scale.
+# 12 sets only, so their means do not sit on the others' scale.
 EXTRA = []                                   # (label, budget, gains, secs)
 SRC = "/Users/timm/gh/balsa-dev/runs/sweep/rl3k.txt"
 keep = {l.split("/optimize/")[-1].strip()[:-4] for l in open(HERE+"/sets60.txt")}
@@ -52,7 +60,7 @@ for b in ("1000",):
   if gs: EXTRA += [("cfrl", b, gs, ts)]
 for lab, b, gs, ts in EXTRA:
   k = f"{lab}@{b}"
-  mu[k], q25[k], q75[k] = q(gs,.50), q(gs,.30), q(gs,.70)
+  mu[k], q25[k], q75[k] = mean(gs), mean(gs)-.5*sd(gs), mean(gs)+.5*sd(gs)
   secs[k] = sum(ts)/len(ts); TAXB = None
 bands = max(R.values())
 col = {p: plt.cm.RdYlGn_r((R[p] - 1) / (bands - 1)) for p in order}
@@ -128,7 +136,7 @@ if yX:                                     # the line, then the extras
                  fontsize=9)
 axM.set_yticks(ys); axM.set_yticklabels(rows, fontsize=10)
 axM.set_xlim(-.05, 1.0); axM.set_ylim(.4, TOP + .9)
-axM.set_xlabel("gain's (30,50,70)th percentiles", fontsize=9)
+axM.set_xlabel("mean win gain $\\pm$ half a standard deviation", fontsize=9)
 axM.set_title("above the line: 60 sets, ranked (green best → red\nworst); below: 12 sets, more labels, not ranked",
               fontsize=9)
 axM.spines[["top", "right"]].set_visible(False)
