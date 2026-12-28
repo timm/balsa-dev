@@ -34,6 +34,8 @@ def xbins(data, bins=5):               # == enuf-dev data.xbins
 # outside a top bin gets that bin's representative value. A numeric
 # bin writes the median label value inside it (its edges can be
 # +-BIG, which are not writable values).
+BINS = {}        # arm -> bins each plan really held, after dedup
+
 def enuf(data, lab, top=4, perCol=False, how="cont", eps=0):
   """how=cont: a bin scores the summed (d2h - mean) of its rows.
   how=br:  cut the labels into sqrt(n) best and the rest; a bin
@@ -72,8 +74,12 @@ def enuf(data, lab, top=4, perCol=False, how="cont", eps=0):
         if within(row[at], lo, hi):
           bins[(at, lo, hi)] += d - mu
   bests = sorted(bins.items(), key=lambda z: z[1])
-  if perCol:            # one rule per column, as notbad2's picks() does:
-    seen = set()        # k rules then really are k changes
+  # One value per attribute can be written, so a second bin of the same
+  # attribute is not a second rule -- it is the first one contradicted.
+  # `bests` is strongest-first, so keeping the first sighting of each
+  # attribute keeps its best bin.  k rules are then really k changes.
+  if perCol:
+    seen = set()
     bests = [b for b in bests
              if not (b[0][0] in seen or seen.add(b[0][0]))]
   if eps:
@@ -81,6 +87,7 @@ def enuf(data, lab, top=4, perCol=False, how="cont", eps=0):
     bests = [b for b in bests if b[1] < 0 and abs(b[1]) >= eps * big][:12]
   else:
     bests = bests[:top]
+  BINS.setdefault(f"{how}.{'eps' if eps else 'top'}", []).append(len(bests))
   if not bests: bests = sorted(bins.items(), key=lambda z: z[1])[:top]
   val = {}
   for (at, lo, hi), _ in bests:
@@ -147,19 +154,21 @@ if __name__ == "__main__":
                          ((lambda t: lambda d, l: enuf(d, l, t, True))(t),
                           lambda d: 99) for t in (2, 4, 6, 8)}, labels=45)
          if mode == "ksweep1" else
-         shootout(data, {"enuf": (enuf, lambda d: 4)}, labels=45)
+         shootout(data, {"enuf":
+                         ((lambda d, l: enuf(d, l, 4, True, "cont", .1)),
+                          lambda d: 99)}, labels=45)
          if mode == "enuf" else
          shootout(data, {
-           "cont.top": (enuf, lambda d: 4),
-           "cont.eps": ((lambda d, l: enuf(d, l, 4, False, "cont", .1)),
+           "cont.top": ((lambda d, l: enuf(d, l, 4, True)), lambda d: 4),
+           "cont.eps": ((lambda d, l: enuf(d, l, 4, True, "cont", .1)),
                         lambda d: 99),
-           "br.top":   ((lambda d, l: enuf(d, l, 4, False, "br")),
+           "br.top":   ((lambda d, l: enuf(d, l, 4, True, "br")),
                         lambda d: 4),
-           "br.eps":   ((lambda d, l: enuf(d, l, 4, False, "br", .1)),
+           "br.eps":   ((lambda d, l: enuf(d, l, 4, True, "br", .1)),
                         lambda d: 99),
-           "br2.top":  ((lambda d, l: enuf(d, l, 4, False, "br2")),
+           "br2.top":  ((lambda d, l: enuf(d, l, 4, True, "br2")),
                         lambda d: 4),
-           "br2.eps":  ((lambda d, l: enuf(d, l, 4, False, "br2", .1)),
+           "br2.eps":  ((lambda d, l: enuf(d, l, 4, True, "br2", .1)),
                         lambda d: 99)}, labels=45)
          if mode == "enuf2" else
          shootout(data, {"tabicl": (tabicl, k4or8)})
@@ -174,4 +183,6 @@ if __name__ == "__main__":
          if mode == "sa" else
          shootout(data, {"lgbm": (lgbm, k4or8)})
          if mode == "lgbm" else shootout(data, CHEAP))
-  print(name, len(data.x), line(res), flush=True)
+  print(name, len(data.x), line(res),
+        " ".join(f"bins.{k}:{sum(v)/len(v):.2f}" for k, v in sorted(BINS.items())),
+        flush=True)
